@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "milu-deer-native",
+      "version": "0.1.0",
+      "path": "ext/milu-deer-native",
+      "module": "milu-deer-native"
+    }
+  ]
+}

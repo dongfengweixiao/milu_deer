@@ -1,0 +1,6 @@
+.nsh/
+target/
+shots/
+*.log
+.DS_Store
+Thumbs.db

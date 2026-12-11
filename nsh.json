@@ -1,0 +1,11 @@
+{
+  "name": "Milu Deer",
+  "id": "io.github.dongfengweixiao.milu_deer",
+  "version": "0.1.0",
+  "build": 1,
+  "dependencies": {
+    "milu-deer-native": {
+      "path": "ext/milu-deer-native"
+    }
+  }
+}
