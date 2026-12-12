@@ -122,3 +122,21 @@ test("supports 3-step onboarding or device-grouped tasks, wizard steps, sub-moda
   await app.press("id:nav-setting");
   expect(app.texts()).toContain("全局限速设置");
 });
+
+test("keeps app alive in system tray when main window closes and restores on reopen", async () => {
+  const app = await open("./App.tsx", {
+    platform: "windows",
+    width: 960,
+    height: 660,
+  });
+
+  expect(app.windowIds()).toEqual(["main"]);
+  expect(app.window("main").state()?.visible).toBe(true);
+
+  await app.window("main").pressClose();
+  expect(app.quit()).toBe(false);
+  expect(app.window("main").state()?.visible).toBe(false);
+
+  await app.reopen();
+  expect(app.window("main").state()?.visible).toBe(true);
+});

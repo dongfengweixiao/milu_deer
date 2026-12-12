@@ -1,0 +1,716 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Low-poly elk face icon">
+  <defs>
+    <linearGradient id="f0" gradientUnits="userSpaceOnUse" x1="318.0" y1="192.0" x2="304.0" y2="144.0">
+      <stop offset="0%" stop-color="#513118"/>
+      <stop offset="100%" stop-color="#764A26"/>
+    </linearGradient>
+    <linearGradient id="f1" gradientUnits="userSpaceOnUse" x1="194.0" y1="192.0" x2="208.0" y2="144.0">
+      <stop offset="0%" stop-color="#4A2D16"/>
+      <stop offset="100%" stop-color="#6B4322"/>
+    </linearGradient>
+    <linearGradient id="f2" gradientUnits="userSpaceOnUse" x1="318.0" y1="192.0" x2="304.0" y2="144.0">
+      <stop offset="0%" stop-color="#7C542D"/>
+      <stop offset="100%" stop-color="#A27342"/>
+    </linearGradient>
+    <linearGradient id="f3" gradientUnits="userSpaceOnUse" x1="194.0" y1="192.0" x2="208.0" y2="144.0">
+      <stop offset="0%" stop-color="#714C29"/>
+      <stop offset="100%" stop-color="#92683C"/>
+    </linearGradient>
+    <linearGradient id="f4" gradientUnits="userSpaceOnUse" x1="304.0" y1="144.0" x2="314.0" y2="110.0">
+      <stop offset="0%" stop-color="#A87B46"/>
+      <stop offset="100%" stop-color="#E1B67F"/>
+    </linearGradient>
+    <linearGradient id="f5" gradientUnits="userSpaceOnUse" x1="208.0" y1="144.0" x2="220.0" y2="112.0">
+      <stop offset="0%" stop-color="#997040"/>
+      <stop offset="100%" stop-color="#CBA572"/>
+    </linearGradient>
+    <linearGradient id="f6" gradientUnits="userSpaceOnUse" x1="292.0" y1="112.0" x2="294.0" y2="64.0">
+      <stop offset="0%" stop-color="#D2AB76"/>
+      <stop offset="100%" stop-color="#FAE0AD"/>
+    </linearGradient>
+    <linearGradient id="f7" gradientUnits="userSpaceOnUse" x1="198.0" y1="110.0" x2="218.0" y2="64.0">
+      <stop offset="0%" stop-color="#BF9C6B"/>
+      <stop offset="100%" stop-color="#E2CA9C"/>
+    </linearGradient>
+    <linearGradient id="f8" gradientUnits="userSpaceOnUse" x1="304.0" y1="144.0" x2="314.0" y2="110.0">
+      <stop offset="0%" stop-color="#AB7E49"/>
+      <stop offset="100%" stop-color="#DCB17A"/>
+    </linearGradient>
+    <linearGradient id="f9" gradientUnits="userSpaceOnUse" x1="208.0" y1="144.0" x2="198.0" y2="110.0">
+      <stop offset="0%" stop-color="#9C7342"/>
+      <stop offset="100%" stop-color="#C7A06E"/>
+    </linearGradient>
+    <linearGradient id="f10" gradientUnits="userSpaceOnUse" x1="338.0" y1="162.0" x2="340.0" y2="124.0">
+      <stop offset="0%" stop-color="#D4AE79"/>
+      <stop offset="100%" stop-color="#F7DBA9"/>
+    </linearGradient>
+    <linearGradient id="f11" gradientUnits="userSpaceOnUse" x1="174.0" y1="162.0" x2="172.0" y2="124.0">
+      <stop offset="0%" stop-color="#C19E6E"/>
+      <stop offset="100%" stop-color="#DFC699"/>
+    </linearGradient>
+    <linearGradient id="f12" gradientUnits="userSpaceOnUse" x1="338.0" y1="162.0" x2="340.0" y2="124.0">
+      <stop offset="0%" stop-color="#7C532C"/>
+      <stop offset="100%" stop-color="#A37442"/>
+    </linearGradient>
+    <linearGradient id="f13" gradientUnits="userSpaceOnUse" x1="174.0" y1="162.0" x2="172.0" y2="124.0">
+      <stop offset="0%" stop-color="#714C28"/>
+      <stop offset="100%" stop-color="#93693C"/>
+    </linearGradient>
+    <linearGradient id="f14" gradientUnits="userSpaceOnUse" x1="340.0" y1="124.0" x2="382.0" y2="90.0">
+      <stop offset="0%" stop-color="#AF834E"/>
+      <stop offset="100%" stop-color="#D5AA72"/>
+    </linearGradient>
+    <linearGradient id="f15" gradientUnits="userSpaceOnUse" x1="172.0" y1="124.0" x2="158.0" y2="84.0">
+      <stop offset="0%" stop-color="#9F7747"/>
+      <stop offset="100%" stop-color="#C19967"/>
+    </linearGradient>
+    <linearGradient id="f16" gradientUnits="userSpaceOnUse" x1="354.0" y1="84.0" x2="378.0" y2="38.0">
+      <stop offset="0%" stop-color="#D1AB75"/>
+      <stop offset="100%" stop-color="#FBE1AF"/>
+    </linearGradient>
+    <linearGradient id="f17" gradientUnits="userSpaceOnUse" x1="130.0" y1="90.0" x2="134.0" y2="38.0">
+      <stop offset="0%" stop-color="#BE9C6A"/>
+      <stop offset="100%" stop-color="#E3CB9E"/>
+    </linearGradient>
+    <linearGradient id="f18" gradientUnits="userSpaceOnUse" x1="340.0" y1="124.0" x2="382.0" y2="90.0">
+      <stop offset="0%" stop-color="#D2AC76"/>
+      <stop offset="100%" stop-color="#F9DEAD"/>
+    </linearGradient>
+    <linearGradient id="f19" gradientUnits="userSpaceOnUse" x1="114.0" y1="114.0" x2="130.0" y2="90.0">
+      <stop offset="0%" stop-color="#BF9D6B"/>
+      <stop offset="100%" stop-color="#E1C99C"/>
+    </linearGradient>
+    <linearGradient id="f20" gradientUnits="userSpaceOnUse" x1="378.0" y1="144.0" x2="398.0" y2="114.0">
+      <stop offset="0%" stop-color="#AB7F4A"/>
+      <stop offset="100%" stop-color="#DBB079"/>
+    </linearGradient>
+    <linearGradient id="f21" gradientUnits="userSpaceOnUse" x1="134.0" y1="144.0" x2="172.0" y2="124.0">
+      <stop offset="0%" stop-color="#9C7443"/>
+      <stop offset="100%" stop-color="#C69F6D"/>
+    </linearGradient>
+    <linearGradient id="f22" gradientUnits="userSpaceOnUse" x1="378.0" y1="144.0" x2="398.0" y2="114.0">
+      <stop offset="0%" stop-color="#7B532C"/>
+      <stop offset="100%" stop-color="#A57543"/>
+    </linearGradient>
+    <linearGradient id="f23" gradientUnits="userSpaceOnUse" x1="94.0" y1="144.0" x2="114.0" y2="114.0">
+      <stop offset="0%" stop-color="#704C28"/>
+      <stop offset="100%" stop-color="#956A3C"/>
+    </linearGradient>
+    <linearGradient id="f24" gradientUnits="userSpaceOnUse" x1="418.0" y1="144.0" x2="430.0" y2="106.0">
+      <stop offset="0%" stop-color="#AE824D"/>
+      <stop offset="100%" stop-color="#D6AC74"/>
+    </linearGradient>
+    <linearGradient id="f25" gradientUnits="userSpaceOnUse" x1="94.0" y1="144.0" x2="114.0" y2="114.0">
+      <stop offset="0%" stop-color="#9E7646"/>
+      <stop offset="100%" stop-color="#C19B69"/>
+    </linearGradient>
+    <linearGradient id="f26" gradientUnits="userSpaceOnUse" x1="442.0" y1="136.0" x2="462.0" y2="102.0">
+      <stop offset="0%" stop-color="#D6B17C"/>
+      <stop offset="100%" stop-color="#F3D6A3"/>
+    </linearGradient>
+    <linearGradient id="f27" gradientUnits="userSpaceOnUse" x1="70.0" y1="136.0" x2="82.0" y2="106.0">
+      <stop offset="0%" stop-color="#C3A171"/>
+      <stop offset="100%" stop-color="#DBC193"/>
+    </linearGradient>
+    <linearGradient id="f28" gradientUnits="userSpaceOnUse" x1="418.0" y1="144.0" x2="430.0" y2="106.0">
+      <stop offset="0%" stop-color="#A97C47"/>
+      <stop offset="100%" stop-color="#DEB47D"/>
+    </linearGradient>
+    <linearGradient id="f29" gradientUnits="userSpaceOnUse" x1="70.0" y1="136.0" x2="82.0" y2="106.0">
+      <stop offset="0%" stop-color="#9A7141"/>
+      <stop offset="100%" stop-color="#C9A371"/>
+    </linearGradient>
+    <linearGradient id="f30" gradientUnits="userSpaceOnUse" x1="256.0" y1="206.0" x2="284.0" y2="178.0">
+      <stop offset="0%" stop-color="#31190C"/>
+      <stop offset="100%" stop-color="#603112"/>
+    </linearGradient>
+    <linearGradient id="f31" gradientUnits="userSpaceOnUse" x1="256.0" y1="206.0" x2="256.0" y2="174.0">
+      <stop offset="0%" stop-color="#2D170B"/>
+      <stop offset="100%" stop-color="#562D10"/>
+    </linearGradient>
+    <linearGradient id="f32" gradientUnits="userSpaceOnUse" x1="256.0" y1="206.0" x2="284.0" y2="178.0">
+      <stop offset="0%" stop-color="#BF5307"/>
+      <stop offset="100%" stop-color="#E97710"/>
+    </linearGradient>
+    <linearGradient id="f33" gradientUnits="userSpaceOnUse" x1="200.0" y1="224.0" x2="228.0" y2="178.0">
+      <stop offset="0%" stop-color="#AE4C06"/>
+      <stop offset="100%" stop-color="#D26C0F"/>
+    </linearGradient>
+    <linearGradient id="f34" gradientUnits="userSpaceOnUse" x1="312.0" y1="224.0" x2="284.0" y2="178.0">
+      <stop offset="0%" stop-color="#803107"/>
+      <stop offset="100%" stop-color="#AE480B"/>
+    </linearGradient>
+    <linearGradient id="f35" gradientUnits="userSpaceOnUse" x1="200.0" y1="224.0" x2="228.0" y2="178.0">
+      <stop offset="0%" stop-color="#742D06"/>
+      <stop offset="100%" stop-color="#9D410A"/>
+    </linearGradient>
+    <linearGradient id="f36" gradientUnits="userSpaceOnUse" x1="256.0" y1="248.0" x2="312.0" y2="224.0">
+      <stop offset="0%" stop-color="#361B0C"/>
+      <stop offset="100%" stop-color="#5A2D12"/>
+    </linearGradient>
+    <linearGradient id="f37" gradientUnits="userSpaceOnUse" x1="256.0" y1="248.0" x2="256.0" y2="206.0">
+      <stop offset="0%" stop-color="#31190B"/>
+      <stop offset="100%" stop-color="#512910"/>
+    </linearGradient>
+    <linearGradient id="f38" gradientUnits="userSpaceOnUse" x1="312.0" y1="224.0" x2="318.0" y2="192.0">
+      <stop offset="0%" stop-color="#7A2E06"/>
+      <stop offset="100%" stop-color="#B74C0C"/>
+    </linearGradient>
+    <linearGradient id="f39" gradientUnits="userSpaceOnUse" x1="200.0" y1="224.0" x2="194.0" y2="192.0">
+      <stop offset="0%" stop-color="#6F2A05"/>
+      <stop offset="100%" stop-color="#A6450B"/>
+    </linearGradient>
+    <linearGradient id="f40" gradientUnits="userSpaceOnUse" x1="344.0" y1="210.0" x2="398.0" y2="194.0">
+      <stop offset="0%" stop-color="#31190B"/>
+      <stop offset="100%" stop-color="#623113"/>
+    </linearGradient>
+    <linearGradient id="f41" gradientUnits="userSpaceOnUse" x1="124.0" y1="216.0" x2="168.0" y2="210.0">
+      <stop offset="0%" stop-color="#2D170A"/>
+      <stop offset="100%" stop-color="#582D11"/>
+    </linearGradient>
+    <linearGradient id="f42" gradientUnits="userSpaceOnUse" x1="388.0" y1="216.0" x2="448.0" y2="200.0">
+      <stop offset="0%" stop-color="#7D3007"/>
+      <stop offset="100%" stop-color="#B24A0B"/>
+    </linearGradient>
+    <linearGradient id="f43" gradientUnits="userSpaceOnUse" x1="64.0" y1="200.0" x2="114.0" y2="194.0">
+      <stop offset="0%" stop-color="#722C06"/>
+      <stop offset="100%" stop-color="#A1430A"/>
+    </linearGradient>
+    <linearGradient id="f44" gradientUnits="userSpaceOnUse" x1="406.0" y1="236.0" x2="448.0" y2="200.0">
+      <stop offset="0%" stop-color="#BF5307"/>
+      <stop offset="100%" stop-color="#E87710"/>
+    </linearGradient>
+    <linearGradient id="f45" gradientUnits="userSpaceOnUse" x1="106.0" y1="236.0" x2="124.0" y2="216.0">
+      <stop offset="0%" stop-color="#AE4C06"/>
+      <stop offset="100%" stop-color="#D16C0F"/>
+    </linearGradient>
+    <linearGradient id="f46" gradientUnits="userSpaceOnUse" x1="352.0" y1="246.0" x2="388.0" y2="216.0">
+      <stop offset="0%" stop-color="#DDAC83"/>
+      <stop offset="100%" stop-color="#F9D8B2"/>
+    </linearGradient>
+    <linearGradient id="f47" gradientUnits="userSpaceOnUse" x1="160.0" y1="246.0" x2="168.0" y2="210.0">
+      <stop offset="0%" stop-color="#C99D77"/>
+      <stop offset="100%" stop-color="#E1C3A1"/>
+    </linearGradient>
+    <linearGradient id="f48" gradientUnits="userSpaceOnUse" x1="352.0" y1="246.0" x2="388.0" y2="216.0">
+      <stop offset="0%" stop-color="#E2DED8"/>
+      <stop offset="100%" stop-color="#FCF9F4"/>
+    </linearGradient>
+    <linearGradient id="f49" gradientUnits="userSpaceOnUse" x1="106.0" y1="236.0" x2="124.0" y2="216.0">
+      <stop offset="0%" stop-color="#CECAC5"/>
+      <stop offset="100%" stop-color="#E4E1DC"/>
+    </linearGradient>
+    <linearGradient id="f50" gradientUnits="userSpaceOnUse" x1="256.0" y1="290.0" x2="256.0" y2="248.0">
+      <stop offset="0%" stop-color="#E16D09"/>
+      <stop offset="100%" stop-color="#FFA222"/>
+    </linearGradient>
+    <linearGradient id="f51" gradientUnits="userSpaceOnUse" x1="212.0" y1="286.0" x2="256.0" y2="248.0">
+      <stop offset="0%" stop-color="#CD6308"/>
+      <stop offset="100%" stop-color="#EC921F"/>
+    </linearGradient>
+    <linearGradient id="f52" gradientUnits="userSpaceOnUse" x1="300.0" y1="286.0" x2="312.0" y2="224.0">
+      <stop offset="0%" stop-color="#ED9019"/>
+      <stop offset="100%" stop-color="#FFCA5A"/>
+    </linearGradient>
+    <linearGradient id="f53" gradientUnits="userSpaceOnUse" x1="212.0" y1="286.0" x2="200.0" y2="224.0">
+      <stop offset="0%" stop-color="#D88317"/>
+      <stop offset="100%" stop-color="#ECB651"/>
+    </linearGradient>
+    <linearGradient id="f54" gradientUnits="userSpaceOnUse" x1="300.0" y1="286.0" x2="312.0" y2="224.0">
+      <stop offset="0%" stop-color="#E26F0B"/>
+      <stop offset="100%" stop-color="#FF9E20"/>
+    </linearGradient>
+    <linearGradient id="f55" gradientUnits="userSpaceOnUse" x1="212.0" y1="286.0" x2="200.0" y2="224.0">
+      <stop offset="0%" stop-color="#CE650A"/>
+      <stop offset="100%" stop-color="#E98E1D"/>
+    </linearGradient>
+    <linearGradient id="f56" gradientUnits="userSpaceOnUse" x1="332.0" y1="248.0" x2="344.0" y2="210.0">
+      <stop offset="0%" stop-color="#C05408"/>
+      <stop offset="100%" stop-color="#E87610"/>
+    </linearGradient>
+    <linearGradient id="f57" gradientUnits="userSpaceOnUse" x1="180.0" y1="248.0" x2="168.0" y2="210.0">
+      <stop offset="0%" stop-color="#AF4C07"/>
+      <stop offset="100%" stop-color="#D16B0F"/>
+    </linearGradient>
+    <linearGradient id="f58" gradientUnits="userSpaceOnUse" x1="332.0" y1="248.0" x2="344.0" y2="210.0">
+      <stop offset="0%" stop-color="#813207"/>
+      <stop offset="100%" stop-color="#AC470B"/>
+    </linearGradient>
+    <linearGradient id="f59" gradientUnits="userSpaceOnUse" x1="160.0" y1="246.0" x2="168.0" y2="210.0">
+      <stop offset="0%" stop-color="#752E06"/>
+      <stop offset="100%" stop-color="#9B400A"/>
+    </linearGradient>
+    <linearGradient id="f60" gradientUnits="userSpaceOnUse" x1="300.0" y1="286.0" x2="332.0" y2="248.0">
+      <stop offset="0%" stop-color="#EF9621"/>
+      <stop offset="100%" stop-color="#FFC04D"/>
+    </linearGradient>
+    <linearGradient id="f61" gradientUnits="userSpaceOnUse" x1="212.0" y1="286.0" x2="180.0" y2="248.0">
+      <stop offset="0%" stop-color="#D9881E"/>
+      <stop offset="100%" stop-color="#E8AD46"/>
+    </linearGradient>
+    <linearGradient id="f62" gradientUnits="userSpaceOnUse" x1="350.0" y1="276.0" x2="332.0" y2="248.0">
+      <stop offset="0%" stop-color="#7B2F06"/>
+      <stop offset="100%" stop-color="#B54C0C"/>
+    </linearGradient>
+    <linearGradient id="f63" gradientUnits="userSpaceOnUse" x1="162.0" y1="276.0" x2="180.0" y2="248.0">
+      <stop offset="0%" stop-color="#702B05"/>
+      <stop offset="100%" stop-color="#A4450B"/>
+    </linearGradient>
+    <linearGradient id="f64" gradientUnits="userSpaceOnUse" x1="350.0" y1="276.0" x2="352.0" y2="246.0">
+      <stop offset="0%" stop-color="#BE5207"/>
+      <stop offset="100%" stop-color="#EB7A12"/>
+    </linearGradient>
+    <linearGradient id="f65" gradientUnits="userSpaceOnUse" x1="162.0" y1="276.0" x2="180.0" y2="248.0">
+      <stop offset="0%" stop-color="#AD4B06"/>
+      <stop offset="100%" stop-color="#D46E10"/>
+    </linearGradient>
+    <linearGradient id="f66" gradientUnits="userSpaceOnUse" x1="300.0" y1="286.0" x2="328.0" y2="266.0">
+      <stop offset="0%" stop-color="#C96907"/>
+      <stop offset="100%" stop-color="#F7A91B"/>
+    </linearGradient>
+    <linearGradient id="f67" gradientUnits="userSpaceOnUse" x1="188.0" y1="282.0" x2="184.0" y2="266.0">
+      <stop offset="0%" stop-color="#C96907"/>
+      <stop offset="100%" stop-color="#F7A91B"/>
+    </linearGradient>
+    <linearGradient id="f68" gradientUnits="userSpaceOnUse" x1="324.0" y1="282.0" x2="328.0" y2="266.0">
+      <stop offset="0%" stop-color="#150E0B"/>
+      <stop offset="100%" stop-color="#281B13"/>
+    </linearGradient>
+    <linearGradient id="f69" gradientUnits="userSpaceOnUse" x1="162.0" y1="276.0" x2="184.0" y2="266.0">
+      <stop offset="0%" stop-color="#130D0A"/>
+      <stop offset="100%" stop-color="#241811"/>
+    </linearGradient>
+    <linearGradient id="f70" gradientUnits="userSpaceOnUse" x1="326.0" y1="300.0" x2="324.0" y2="282.0">
+      <stop offset="0%" stop-color="#150F0C"/>
+      <stop offset="100%" stop-color="#271A13"/>
+    </linearGradient>
+    <linearGradient id="f71" gradientUnits="userSpaceOnUse" x1="186.0" y1="300.0" x2="212.0" y2="286.0">
+      <stop offset="0%" stop-color="#130E0B"/>
+      <stop offset="100%" stop-color="#231711"/>
+    </linearGradient>
+    <linearGradient id="f72" gradientUnits="userSpaceOnUse" x1="326.0" y1="300.0" x2="350.0" y2="276.0">
+      <stop offset="0%" stop-color="#2F180B"/>
+      <stop offset="100%" stop-color="#643213"/>
+    </linearGradient>
+    <linearGradient id="f73" gradientUnits="userSpaceOnUse" x1="186.0" y1="300.0" x2="188.0" y2="282.0">
+      <stop offset="0%" stop-color="#2B160A"/>
+      <stop offset="100%" stop-color="#5A2E11"/>
+    </linearGradient>
+    <linearGradient id="f74" gradientUnits="userSpaceOnUse" x1="256.0" y1="336.0" x2="256.0" y2="290.0">
+      <stop offset="0%" stop-color="#E16E0A"/>
+      <stop offset="100%" stop-color="#FFA121"/>
+    </linearGradient>
+    <linearGradient id="f75" gradientUnits="userSpaceOnUse" x1="256.0" y1="336.0" x2="256.0" y2="290.0">
+      <stop offset="0%" stop-color="#CD6409"/>
+      <stop offset="100%" stop-color="#EB911E"/>
+    </linearGradient>
+    <linearGradient id="f76" gradientUnits="userSpaceOnUse" x1="284.0" y1="314.0" x2="300.0" y2="286.0">
+      <stop offset="0%" stop-color="#EE911B"/>
+      <stop offset="100%" stop-color="#FFC958"/>
+    </linearGradient>
+    <linearGradient id="f77" gradientUnits="userSpaceOnUse" x1="228.0" y1="314.0" x2="256.0" y2="290.0">
+      <stop offset="0%" stop-color="#D98419"/>
+      <stop offset="100%" stop-color="#EBB54F"/>
+    </linearGradient>
+    <linearGradient id="f78" gradientUnits="userSpaceOnUse" x1="284.0" y1="314.0" x2="300.0" y2="286.0">
+      <stop offset="0%" stop-color="#DCAB81"/>
+      <stop offset="100%" stop-color="#FADAB4"/>
+    </linearGradient>
+    <linearGradient id="f79" gradientUnits="userSpaceOnUse" x1="186.0" y1="300.0" x2="212.0" y2="286.0">
+      <stop offset="0%" stop-color="#C89C75"/>
+      <stop offset="100%" stop-color="#E2C5A3"/>
+    </linearGradient>
+    <linearGradient id="f80" gradientUnits="userSpaceOnUse" x1="312.0" y1="336.0" x2="326.0" y2="300.0">
+      <stop offset="0%" stop-color="#E4720C"/>
+      <stop offset="100%" stop-color="#FF991E"/>
+    </linearGradient>
+    <linearGradient id="f81" gradientUnits="userSpaceOnUse" x1="200.0" y1="336.0" x2="228.0" y2="314.0">
+      <stop offset="0%" stop-color="#CF680B"/>
+      <stop offset="100%" stop-color="#E88B1B"/>
+    </linearGradient>
+    <linearGradient id="f82" gradientUnits="userSpaceOnUse" x1="312.0" y1="336.0" x2="350.0" y2="276.0">
+      <stop offset="0%" stop-color="#C25608"/>
+      <stop offset="100%" stop-color="#E5730F"/>
+    </linearGradient>
+    <linearGradient id="f83" gradientUnits="userSpaceOnUse" x1="200.0" y1="336.0" x2="162.0" y2="276.0">
+      <stop offset="0%" stop-color="#B14E07"/>
+      <stop offset="100%" stop-color="#CE680E"/>
+    </linearGradient>
+    <linearGradient id="f84" gradientUnits="userSpaceOnUse" x1="312.0" y1="336.0" x2="350.0" y2="276.0">
+      <stop offset="0%" stop-color="#ED8E18"/>
+      <stop offset="100%" stop-color="#FFCD5D"/>
+    </linearGradient>
+    <linearGradient id="f85" gradientUnits="userSpaceOnUse" x1="200.0" y1="336.0" x2="162.0" y2="276.0">
+      <stop offset="0%" stop-color="#D88116"/>
+      <stop offset="100%" stop-color="#ECB954"/>
+    </linearGradient>
+    <linearGradient id="f86" gradientUnits="userSpaceOnUse" x1="364.0" y1="292.0" x2="352.0" y2="246.0">
+      <stop offset="0%" stop-color="#7C2F06"/>
+      <stop offset="100%" stop-color="#B44B0C"/>
+    </linearGradient>
+    <linearGradient id="f87" gradientUnits="userSpaceOnUse" x1="148.0" y1="292.0" x2="160.0" y2="246.0">
+      <stop offset="0%" stop-color="#712B05"/>
+      <stop offset="100%" stop-color="#A3440B"/>
+    </linearGradient>
+    <linearGradient id="f88" gradientUnits="userSpaceOnUse" x1="256.0" y1="370.0" x2="256.0" y2="336.0">
+      <stop offset="0%" stop-color="#BF5207"/>
+      <stop offset="100%" stop-color="#EA7912"/>
+    </linearGradient>
+    <linearGradient id="f89" gradientUnits="userSpaceOnUse" x1="256.0" y1="370.0" x2="256.0" y2="336.0">
+      <stop offset="0%" stop-color="#AE4B06"/>
+      <stop offset="100%" stop-color="#D36D10"/>
+    </linearGradient>
+    <linearGradient id="f90" gradientUnits="userSpaceOnUse" x1="284.0" y1="356.0" x2="284.0" y2="314.0">
+      <stop offset="0%" stop-color="#E3710B"/>
+      <stop offset="100%" stop-color="#FF9C1F"/>
+    </linearGradient>
+    <linearGradient id="f91" gradientUnits="userSpaceOnUse" x1="228.0" y1="356.0" x2="228.0" y2="314.0">
+      <stop offset="0%" stop-color="#CF670A"/>
+      <stop offset="100%" stop-color="#E88C1C"/>
+    </linearGradient>
+    <linearGradient id="f92" gradientUnits="userSpaceOnUse" x1="284.0" y1="356.0" x2="284.0" y2="314.0">
+      <stop offset="0%" stop-color="#EF951F"/>
+      <stop offset="100%" stop-color="#FFC350"/>
+    </linearGradient>
+    <linearGradient id="f93" gradientUnits="userSpaceOnUse" x1="228.0" y1="356.0" x2="228.0" y2="314.0">
+      <stop offset="0%" stop-color="#D9881C"/>
+      <stop offset="100%" stop-color="#E9B049"/>
+    </linearGradient>
+    <linearGradient id="f94" gradientUnits="userSpaceOnUse" x1="284.0" y1="356.0" x2="340.0" y2="344.0">
+      <stop offset="0%" stop-color="#E5740D"/>
+      <stop offset="100%" stop-color="#FE961D"/>
+    </linearGradient>
+    <linearGradient id="f95" gradientUnits="userSpaceOnUse" x1="172.0" y1="344.0" x2="200.0" y2="336.0">
+      <stop offset="0%" stop-color="#D06A0C"/>
+      <stop offset="100%" stop-color="#E6881A"/>
+    </linearGradient>
+    <linearGradient id="f96" gradientUnits="userSpaceOnUse" x1="312.0" y1="336.0" x2="364.0" y2="292.0">
+      <stop offset="0%" stop-color="#BD5107"/>
+      <stop offset="100%" stop-color="#ED7C12"/>
+    </linearGradient>
+    <linearGradient id="f97" gradientUnits="userSpaceOnUse" x1="172.0" y1="344.0" x2="148.0" y2="292.0">
+      <stop offset="0%" stop-color="#AC4A06"/>
+      <stop offset="100%" stop-color="#D67010"/>
+    </linearGradient>
+    <linearGradient id="f98" gradientUnits="userSpaceOnUse" x1="256.0" y1="390.0" x2="256.0" y2="370.0">
+      <stop offset="0%" stop-color="#3E251E"/>
+      <stop offset="100%" stop-color="#653F34"/>
+    </linearGradient>
+    <linearGradient id="f99" gradientUnits="userSpaceOnUse" x1="228.0" y1="382.0" x2="256.0" y2="370.0">
+      <stop offset="0%" stop-color="#38221B"/>
+      <stop offset="100%" stop-color="#5B392E"/>
+    </linearGradient>
+    <linearGradient id="f100" gradientUnits="userSpaceOnUse" x1="256.0" y1="406.0" x2="256.0" y2="390.0">
+      <stop offset="0%" stop-color="#140E0B"/>
+      <stop offset="100%" stop-color="#291C14"/>
+    </linearGradient>
+    <linearGradient id="f101" gradientUnits="userSpaceOnUse" x1="236.0" y1="400.0" x2="256.0" y2="390.0">
+      <stop offset="0%" stop-color="#120D0A"/>
+      <stop offset="100%" stop-color="#251912"/>
+    </linearGradient>
+    <linearGradient id="f102" gradientUnits="userSpaceOnUse" x1="276.0" y1="400.0" x2="284.0" y2="382.0">
+      <stop offset="0%" stop-color="#150E0B"/>
+      <stop offset="100%" stop-color="#281B13"/>
+    </linearGradient>
+    <linearGradient id="f103" gradientUnits="userSpaceOnUse" x1="236.0" y1="400.0" x2="256.0" y2="390.0">
+      <stop offset="0%" stop-color="#130D0A"/>
+      <stop offset="100%" stop-color="#241811"/>
+    </linearGradient>
+    <linearGradient id="f104" gradientUnits="userSpaceOnUse" x1="284.0" y1="382.0" x2="284.0" y2="356.0">
+      <stop offset="0%" stop-color="#E2DDD8"/>
+      <stop offset="100%" stop-color="#FCF9F5"/>
+    </linearGradient>
+    <linearGradient id="f105" gradientUnits="userSpaceOnUse" x1="228.0" y1="382.0" x2="228.0" y2="356.0">
+      <stop offset="0%" stop-color="#CEC9C5"/>
+      <stop offset="100%" stop-color="#E4E1DD"/>
+    </linearGradient>
+    <linearGradient id="f106" gradientUnits="userSpaceOnUse" x1="296.0" y1="398.0" x2="284.0" y2="356.0">
+      <stop offset="0%" stop-color="#DED9D3"/>
+      <stop offset="100%" stop-color="#FFFFFB"/>
+    </linearGradient>
+    <linearGradient id="f107" gradientUnits="userSpaceOnUse" x1="216.0" y1="398.0" x2="228.0" y2="356.0">
+      <stop offset="0%" stop-color="#CAC5C0"/>
+      <stop offset="100%" stop-color="#E9E7E3"/>
+    </linearGradient>
+    <linearGradient id="f108" gradientUnits="userSpaceOnUse" x1="296.0" y1="398.0" x2="340.0" y2="344.0">
+      <stop offset="0%" stop-color="#ED8F19"/>
+      <stop offset="100%" stop-color="#FFCB5B"/>
+    </linearGradient>
+    <linearGradient id="f109" gradientUnits="userSpaceOnUse" x1="216.0" y1="398.0" x2="228.0" y2="356.0">
+      <stop offset="0%" stop-color="#D88217"/>
+      <stop offset="100%" stop-color="#ECB752"/>
+    </linearGradient>
+    <linearGradient id="f110" gradientUnits="userSpaceOnUse" x1="276.0" y1="400.0" x2="284.0" y2="382.0">
+      <stop offset="0%" stop-color="#E0DBD5"/>
+      <stop offset="100%" stop-color="#FFFDF8"/>
+    </linearGradient>
+    <linearGradient id="f111" gradientUnits="userSpaceOnUse" x1="216.0" y1="398.0" x2="228.0" y2="382.0">
+      <stop offset="0%" stop-color="#CCC7C2"/>
+      <stop offset="100%" stop-color="#E8E5E0"/>
+    </linearGradient>
+    <linearGradient id="f112" gradientUnits="userSpaceOnUse" x1="256.0" y1="418.0" x2="276.0" y2="400.0">
+      <stop offset="0%" stop-color="#A9A39C"/>
+      <stop offset="100%" stop-color="#D7D1CA"/>
+    </linearGradient>
+    <linearGradient id="f113" gradientUnits="userSpaceOnUse" x1="256.0" y1="418.0" x2="256.0" y2="406.0">
+      <stop offset="0%" stop-color="#9A948E"/>
+      <stop offset="100%" stop-color="#C2BDB6"/>
+    </linearGradient>
+    <linearGradient id="f114" gradientUnits="userSpaceOnUse" x1="256.0" y1="418.0" x2="296.0" y2="398.0">
+      <stop offset="0%" stop-color="#E1DDD7"/>
+      <stop offset="100%" stop-color="#FDFAF6"/>
+    </linearGradient>
+    <linearGradient id="f115" gradientUnits="userSpaceOnUse" x1="256.0" y1="418.0" x2="236.0" y2="400.0">
+      <stop offset="0%" stop-color="#CDC9C4"/>
+      <stop offset="100%" stop-color="#E5E2DE"/>
+    </linearGradient>
+    <linearGradient id="f116" gradientUnits="userSpaceOnUse" x1="296.0" y1="398.0" x2="340.0" y2="344.0">
+      <stop offset="0%" stop-color="#C25608"/>
+      <stop offset="100%" stop-color="#E5730F"/>
+    </linearGradient>
+    <linearGradient id="f117" gradientUnits="userSpaceOnUse" x1="202.0" y1="396.0" x2="172.0" y2="344.0">
+      <stop offset="0%" stop-color="#B14E07"/>
+      <stop offset="100%" stop-color="#CE680E"/>
+    </linearGradient>
+    <linearGradient id="f118" gradientUnits="userSpaceOnUse" x1="256.0" y1="418.0" x2="296.0" y2="398.0">
+      <stop offset="0%" stop-color="#A69F99"/>
+      <stop offset="100%" stop-color="#DDD7D0"/>
+    </linearGradient>
+    <linearGradient id="f119" gradientUnits="userSpaceOnUse" x1="230.0" y1="424.0" x2="216.0" y2="398.0">
+      <stop offset="0%" stop-color="#97918B"/>
+      <stop offset="100%" stop-color="#C8C2BC"/>
+    </linearGradient>
+    <linearGradient id="f120" gradientUnits="userSpaceOnUse" x1="282.0" y1="424.0" x2="310.0" y2="396.0">
+      <stop offset="0%" stop-color="#DFDAD5"/>
+      <stop offset="100%" stop-color="#FFFEF9"/>
+    </linearGradient>
+    <linearGradient id="f121" gradientUnits="userSpaceOnUse" x1="230.0" y1="424.0" x2="216.0" y2="398.0">
+      <stop offset="0%" stop-color="#CBC6C2"/>
+      <stop offset="100%" stop-color="#E8E6E1"/>
+    </linearGradient>
+    <linearGradient id="f122" gradientUnits="userSpaceOnUse" x1="256.0" y1="427.0" x2="282.0" y2="424.0">
+      <stop offset="0%" stop-color="#321A0C"/>
+      <stop offset="100%" stop-color="#5F3012"/>
+    </linearGradient>
+    <linearGradient id="f123" gradientUnits="userSpaceOnUse" x1="230.0" y1="424.0" x2="256.0" y2="418.0">
+      <stop offset="0%" stop-color="#2E180B"/>
+      <stop offset="100%" stop-color="#562C10"/>
+    </linearGradient>
+    <linearGradient id="f124" gradientUnits="userSpaceOnUse" x1="256.0" y1="446.0" x2="282.0" y2="424.0">
+      <stop offset="0%" stop-color="#E1DCD6"/>
+      <stop offset="100%" stop-color="#FEFBF6"/>
+    </linearGradient>
+    <linearGradient id="f125" gradientUnits="userSpaceOnUse" x1="256.0" y1="446.0" x2="256.0" y2="427.0">
+      <stop offset="0%" stop-color="#CDC8C3"/>
+      <stop offset="100%" stop-color="#E6E3DE"/>
+    </linearGradient>
+    <linearGradient id="f126" gradientUnits="userSpaceOnUse" x1="256.0" y1="446.0" x2="282.0" y2="424.0">
+      <stop offset="0%" stop-color="#E2DDD7"/>
+      <stop offset="100%" stop-color="#FDF9F5"/>
+    </linearGradient>
+    <linearGradient id="f127" gradientUnits="userSpaceOnUse" x1="226.0" y1="444.0" x2="230.0" y2="424.0">
+      <stop offset="0%" stop-color="#CEC9C4"/>
+      <stop offset="100%" stop-color="#E5E1DD"/>
+    </linearGradient>
+    <linearGradient id="f128" gradientUnits="userSpaceOnUse" x1="286.0" y1="444.0" x2="310.0" y2="396.0">
+      <stop offset="0%" stop-color="#ADA6A0"/>
+      <stop offset="100%" stop-color="#D2CCC5"/>
+    </linearGradient>
+    <linearGradient id="f129" gradientUnits="userSpaceOnUse" x1="226.0" y1="444.0" x2="202.0" y2="396.0">
+      <stop offset="0%" stop-color="#9D9792"/>
+      <stop offset="100%" stop-color="#BEB8B2"/>
+    </linearGradient>
+    <linearGradient id="f130" gradientUnits="userSpaceOnUse" x1="310.0" y1="396.0" x2="340.0" y2="344.0">
+      <stop offset="0%" stop-color="#7B2F06"/>
+      <stop offset="100%" stop-color="#B54C0C"/>
+    </linearGradient>
+    <linearGradient id="f131" gradientUnits="userSpaceOnUse" x1="202.0" y1="396.0" x2="172.0" y2="344.0">
+      <stop offset="0%" stop-color="#702B05"/>
+      <stop offset="100%" stop-color="#A4450B"/>
+    </linearGradient>
+    <linearGradient id="f132" gradientUnits="userSpaceOnUse" x1="334.0" y1="428.0" x2="330.0" y2="378.0">
+      <stop offset="0%" stop-color="#31190C"/>
+      <stop offset="100%" stop-color="#603112"/>
+    </linearGradient>
+    <linearGradient id="f133" gradientUnits="userSpaceOnUse" x1="178.0" y1="428.0" x2="182.0" y2="378.0">
+      <stop offset="0%" stop-color="#2D170B"/>
+      <stop offset="100%" stop-color="#562D10"/>
+    </linearGradient>
+    <linearGradient id="f134" gradientUnits="userSpaceOnUse" x1="286.0" y1="444.0" x2="310.0" y2="396.0">
+      <stop offset="0%" stop-color="#7E3007"/>
+      <stop offset="100%" stop-color="#B0490B"/>
+    </linearGradient>
+    <linearGradient id="f135" gradientUnits="userSpaceOnUse" x1="178.0" y1="428.0" x2="202.0" y2="396.0">
+      <stop offset="0%" stop-color="#732C06"/>
+      <stop offset="100%" stop-color="#9F420A"/>
+    </linearGradient>
+    <linearGradient id="f136" gradientUnits="userSpaceOnUse" x1="302.0" y1="454.0" x2="334.0" y2="428.0">
+      <stop offset="0%" stop-color="#C05408"/>
+      <stop offset="100%" stop-color="#E77510"/>
+    </linearGradient>
+    <linearGradient id="f137" gradientUnits="userSpaceOnUse" x1="210.0" y1="454.0" x2="226.0" y2="444.0">
+      <stop offset="0%" stop-color="#AF4C07"/>
+      <stop offset="100%" stop-color="#D06A0F"/>
+    </linearGradient>
+    <linearGradient id="f138" gradientUnits="userSpaceOnUse" x1="256.0" y1="446.0" x2="286.0" y2="444.0">
+      <stop offset="0%" stop-color="#ACA59F"/>
+      <stop offset="100%" stop-color="#D4CDC7"/>
+    </linearGradient>
+    <linearGradient id="f139" gradientUnits="userSpaceOnUse" x1="210.0" y1="454.0" x2="256.0" y2="446.0">
+      <stop offset="0%" stop-color="#9D9691"/>
+      <stop offset="100%" stop-color="#C0B9B3"/>
+    </linearGradient>
+    <linearGradient id="f140" gradientUnits="userSpaceOnUse" x1="256.0" y1="474.0" x2="302.0" y2="454.0">
+      <stop offset="0%" stop-color="#DED9D3"/>
+      <stop offset="100%" stop-color="#FFFFFB"/>
+    </linearGradient>
+    <linearGradient id="f141" gradientUnits="userSpaceOnUse" x1="256.0" y1="474.0" x2="256.0" y2="446.0">
+      <stop offset="0%" stop-color="#CAC5C0"/>
+      <stop offset="100%" stop-color="#E9E7E3"/>
+    </linearGradient>
+  </defs>
+  <g id="elk-face" transform="translate(0, 0)">
+    <polygon points="284,178 304,144 318,192" fill="url(#f0)" stroke="url(#f0)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="228,178 194,192 208,144" fill="url(#f1)" stroke="url(#f1)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="318,192 304,144 338,162" fill="url(#f2)" stroke="url(#f2)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="194,192 174,162 208,144" fill="url(#f3)" stroke="url(#f3)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="304,144 292,112 314,110" fill="url(#f4)" stroke="url(#f4)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="208,144 198,110 220,112" fill="url(#f5)" stroke="url(#f5)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="292,112 294,64 314,110" fill="url(#f6)" stroke="url(#f6)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="220,112 198,110 218,64" fill="url(#f7)" stroke="url(#f7)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="304,144 314,110 340,124" fill="url(#f8)" stroke="url(#f8)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="208,144 172,124 198,110" fill="url(#f9)" stroke="url(#f9)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="304,144 340,124 338,162" fill="url(#f10)" stroke="url(#f10)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="208,144 174,162 172,124" fill="url(#f11)" stroke="url(#f11)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="338,162 340,124 378,144" fill="url(#f12)" stroke="url(#f12)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="174,162 134,144 172,124" fill="url(#f13)" stroke="url(#f13)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="340,124 354,84 382,90" fill="url(#f14)" stroke="url(#f14)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="172,124 130,90 158,84" fill="url(#f15)" stroke="url(#f15)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="354,84 378,38 382,90" fill="url(#f16)" stroke="url(#f16)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="158,84 130,90 134,38" fill="url(#f17)" stroke="url(#f17)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="340,124 382,90 398,114" fill="url(#f18)" stroke="url(#f18)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="172,124 114,114 130,90" fill="url(#f19)" stroke="url(#f19)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="340,124 398,114 378,144" fill="url(#f20)" stroke="url(#f20)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="172,124 134,144 114,114" fill="url(#f21)" stroke="url(#f21)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="378,144 398,114 418,144" fill="url(#f22)" stroke="url(#f22)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="134,144 94,144 114,114" fill="url(#f23)" stroke="url(#f23)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="398,114 430,106 418,144" fill="url(#f24)" stroke="url(#f24)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="114,114 94,144 82,106" fill="url(#f25)" stroke="url(#f25)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="430,106 462,102 442,136" fill="url(#f26)" stroke="url(#f26)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="82,106 70,136 50,102" fill="url(#f27)" stroke="url(#f27)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="430,106 442,136 418,144" fill="url(#f28)" stroke="url(#f28)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="82,106 94,144 70,136" fill="url(#f29)" stroke="url(#f29)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,174 284,178 256,206" fill="url(#f30)" stroke="url(#f30)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,174 256,206 228,178" fill="url(#f31)" stroke="url(#f31)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="284,178 312,224 256,206" fill="url(#f32)" stroke="url(#f32)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="228,178 256,206 200,224" fill="url(#f33)" stroke="url(#f33)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="284,178 318,192 312,224" fill="url(#f34)" stroke="url(#f34)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="228,178 200,224 194,192" fill="url(#f35)" stroke="url(#f35)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,206 312,224 256,248" fill="url(#f36)" stroke="url(#f36)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,206 256,248 200,224" fill="url(#f37)" stroke="url(#f37)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="318,192 344,210 312,224" fill="url(#f38)" stroke="url(#f38)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="194,192 200,224 168,210" fill="url(#f39)" stroke="url(#f39)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="344,210 398,194 388,216" fill="url(#f40)" stroke="url(#f40)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="168,210 124,216 114,194" fill="url(#f41)" stroke="url(#f41)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="398,194 448,200 388,216" fill="url(#f42)" stroke="url(#f42)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="114,194 124,216 64,200" fill="url(#f43)" stroke="url(#f43)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="448,200 406,236 388,216" fill="url(#f44)" stroke="url(#f44)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="64,200 124,216 106,236" fill="url(#f45)" stroke="url(#f45)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="344,210 388,216 352,246" fill="url(#f46)" stroke="url(#f46)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="168,210 160,246 124,216" fill="url(#f47)" stroke="url(#f47)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="388,216 406,236 352,246" fill="url(#f48)" stroke="url(#f48)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="124,216 160,246 106,236" fill="url(#f49)" stroke="url(#f49)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,248 300,286 256,290" fill="url(#f50)" stroke="url(#f50)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,248 256,290 212,286" fill="url(#f51)" stroke="url(#f51)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,248 312,224 300,286" fill="url(#f52)" stroke="url(#f52)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,248 212,286 200,224" fill="url(#f53)" stroke="url(#f53)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="312,224 332,248 300,286" fill="url(#f54)" stroke="url(#f54)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="200,224 212,286 180,248" fill="url(#f55)" stroke="url(#f55)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="312,224 344,210 332,248" fill="url(#f56)" stroke="url(#f56)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="200,224 180,248 168,210" fill="url(#f57)" stroke="url(#f57)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="344,210 352,246 332,248" fill="url(#f58)" stroke="url(#f58)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="168,210 180,248 160,246" fill="url(#f59)" stroke="url(#f59)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="332,248 328,266 300,286" fill="url(#f60)" stroke="url(#f60)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="180,248 212,286 184,266" fill="url(#f61)" stroke="url(#f61)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="332,248 350,276 328,266" fill="url(#f62)" stroke="url(#f62)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="180,248 184,266 162,276" fill="url(#f63)" stroke="url(#f63)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="332,248 352,246 350,276" fill="url(#f64)" stroke="url(#f64)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="180,248 162,276 160,246" fill="url(#f65)" stroke="url(#f65)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="300,286 328,266 324,282" fill="url(#f66)" stroke="url(#f66)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="212,286 188,282 184,266" fill="url(#f67)" stroke="url(#f67)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="328,266 350,276 324,282" fill="url(#f68)" stroke="url(#f68)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="184,266 188,282 162,276" fill="url(#f69)" stroke="url(#f69)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="300,286 324,282 326,300" fill="url(#f70)" stroke="url(#f70)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="212,286 186,300 188,282" fill="url(#f71)" stroke="url(#f71)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="324,282 350,276 326,300" fill="url(#f72)" stroke="url(#f72)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="188,282 186,300 162,276" fill="url(#f73)" stroke="url(#f73)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,290 284,314 256,336" fill="url(#f74)" stroke="url(#f74)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,290 256,336 228,314" fill="url(#f75)" stroke="url(#f75)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,290 300,286 284,314" fill="url(#f76)" stroke="url(#f76)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,290 228,314 212,286" fill="url(#f77)" stroke="url(#f77)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="300,286 326,300 284,314" fill="url(#f78)" stroke="url(#f78)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="212,286 228,314 186,300" fill="url(#f79)" stroke="url(#f79)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="326,300 312,336 284,314" fill="url(#f80)" stroke="url(#f80)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="186,300 228,314 200,336" fill="url(#f81)" stroke="url(#f81)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="326,300 350,276 312,336" fill="url(#f82)" stroke="url(#f82)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="186,300 200,336 162,276" fill="url(#f83)" stroke="url(#f83)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="350,276 364,292 312,336" fill="url(#f84)" stroke="url(#f84)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="162,276 200,336 148,292" fill="url(#f85)" stroke="url(#f85)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="352,246 364,292 350,276" fill="url(#f86)" stroke="url(#f86)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="160,246 162,276 148,292" fill="url(#f87)" stroke="url(#f87)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,336 284,356 256,370" fill="url(#f88)" stroke="url(#f88)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,336 256,370 228,356" fill="url(#f89)" stroke="url(#f89)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,336 284,314 284,356" fill="url(#f90)" stroke="url(#f90)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,336 228,356 228,314" fill="url(#f91)" stroke="url(#f91)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="284,314 312,336 284,356" fill="url(#f92)" stroke="url(#f92)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="228,314 228,356 200,336" fill="url(#f93)" stroke="url(#f93)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="312,336 340,344 284,356" fill="url(#f94)" stroke="url(#f94)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="200,336 228,356 172,344" fill="url(#f95)" stroke="url(#f95)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="312,336 364,292 340,344" fill="url(#f96)" stroke="url(#f96)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="200,336 172,344 148,292" fill="url(#f97)" stroke="url(#f97)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,370 284,382 256,390" fill="url(#f98)" stroke="url(#f98)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,370 256,390 228,382" fill="url(#f99)" stroke="url(#f99)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,390 276,400 256,406" fill="url(#f100)" stroke="url(#f100)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,390 256,406 236,400" fill="url(#f101)" stroke="url(#f101)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,390 284,382 276,400" fill="url(#f102)" stroke="url(#f102)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,390 236,400 228,382" fill="url(#f103)" stroke="url(#f103)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,370 284,356 284,382" fill="url(#f104)" stroke="url(#f104)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,370 228,382 228,356" fill="url(#f105)" stroke="url(#f105)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="284,356 296,398 284,382" fill="url(#f106)" stroke="url(#f106)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="228,356 228,382 216,398" fill="url(#f107)" stroke="url(#f107)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="284,356 340,344 296,398" fill="url(#f108)" stroke="url(#f108)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="228,356 216,398 172,344" fill="url(#f109)" stroke="url(#f109)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="284,382 296,398 276,400" fill="url(#f110)" stroke="url(#f110)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="228,382 236,400 216,398" fill="url(#f111)" stroke="url(#f111)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,406 276,400 256,418" fill="url(#f112)" stroke="url(#f112)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,406 256,418 236,400" fill="url(#f113)" stroke="url(#f113)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="276,400 296,398 256,418" fill="url(#f114)" stroke="url(#f114)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="236,400 256,418 216,398" fill="url(#f115)" stroke="url(#f115)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="340,344 310,396 296,398" fill="url(#f116)" stroke="url(#f116)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="172,344 216,398 202,396" fill="url(#f117)" stroke="url(#f117)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,418 296,398 282,424" fill="url(#f118)" stroke="url(#f118)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,418 230,424 216,398" fill="url(#f119)" stroke="url(#f119)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="296,398 310,396 282,424" fill="url(#f120)" stroke="url(#f120)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="216,398 230,424 202,396" fill="url(#f121)" stroke="url(#f121)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,418 282,424 256,427" fill="url(#f122)" stroke="url(#f122)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,418 256,427 230,424" fill="url(#f123)" stroke="url(#f123)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,427 282,424 256,446" fill="url(#f124)" stroke="url(#f124)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,427 256,446 230,424" fill="url(#f125)" stroke="url(#f125)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="282,424 286,444 256,446" fill="url(#f126)" stroke="url(#f126)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="230,424 256,446 226,444" fill="url(#f127)" stroke="url(#f127)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="282,424 310,396 286,444" fill="url(#f128)" stroke="url(#f128)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="230,424 226,444 202,396" fill="url(#f129)" stroke="url(#f129)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="340,344 330,378 310,396" fill="url(#f130)" stroke="url(#f130)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="172,344 202,396 182,378" fill="url(#f131)" stroke="url(#f131)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="310,396 330,378 334,428" fill="url(#f132)" stroke="url(#f132)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="202,396 178,428 182,378" fill="url(#f133)" stroke="url(#f133)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="310,396 334,428 286,444" fill="url(#f134)" stroke="url(#f134)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="202,396 226,444 178,428" fill="url(#f135)" stroke="url(#f135)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="286,444 334,428 302,454" fill="url(#f136)" stroke="url(#f136)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="226,444 210,454 178,428" fill="url(#f137)" stroke="url(#f137)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="286,444 302,454 256,446" fill="url(#f138)" stroke="url(#f138)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="226,444 256,446 210,454" fill="url(#f139)" stroke="url(#f139)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,446 302,454 256,474" fill="url(#f140)" stroke="url(#f140)" stroke-width="0.65" stroke-linejoin="round"/>
+    <polygon points="256,446 256,474 210,454" fill="url(#f141)" stroke="url(#f141)" stroke-width="0.65" stroke-linejoin="round"/>
+  </g>
+</svg>

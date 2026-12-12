@@ -4,17 +4,21 @@ import { AppSidebar } from "../components/AppSidebar";
 import { ConnectNasModal } from "../components/ConnectNasModal";
 import { MiniBarDrawer } from "../components/MiniBarDrawer";
 import { TaskWizardModal } from "../components/TaskWizardModal";
-import { createSyncStore } from "../state/createSyncStore";
+import { createSyncStore, type SyncStore } from "../state/createSyncStore";
 import { getPalette } from "../theme";
 import { LogsPage } from "./LogsPage";
 import { SettingsPage } from "./SettingsPage";
 import { TasksPage } from "./TasksPage";
 
+export interface HomePageProps {
+  store?: SyncStore;
+}
+
 /**
  * Root desktop shell for Milu Deer (飞牛同步 client rebuilt in Rust + NSH).
  */
-export function HomePage() {
-  const store = createSyncStore(createNativeSyncGateway());
+export function HomePage(props: HomePageProps = {}) {
+  const store = props.store ?? createSyncStore(createNativeSyncGateway());
   const p = () => getPalette(store.darkMode());
 
   return (

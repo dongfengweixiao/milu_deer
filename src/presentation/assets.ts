@@ -1,5 +1,11 @@
 import type { ImageAsset } from "nsh";
 
+import trayIcon from "../../assets/milu_deer_icon.png";
+import trayNoTasksLight from "../../assets/tray/no_tasks.svg";
+import trayNoTasksDark from "../../assets/tray/no_tasks_dark.svg";
+import trayCloudIdle from "../../assets/tray/cloud_idle.svg";
+import trayStatusCompleted from "../../assets/tray/status_completed.svg";
+
 import twoWayLight from "../../assets/modes/two_way_light.png";
 import uploadOnlyLight from "../../assets/modes/upload_only_light.png";
 import downloadOnlyLight from "../../assets/modes/download_only_light.png";
@@ -50,6 +56,15 @@ import guideDark1 from "../../assets/guide/guide_dark_1.png";
 import guideDark2 from "../../assets/guide/guide_dark_2.png";
 
 export const ASSETS = {
+  app: {
+    trayIcon,
+  },
+  tray: {
+    noTasksLight: trayNoTasksLight,
+    noTasksDark: trayNoTasksDark,
+    cloudIdle: trayCloudIdle,
+    statusCompleted: trayStatusCompleted,
+  },
   modes: {
     twoWayLight,
     uploadOnlyLight,
