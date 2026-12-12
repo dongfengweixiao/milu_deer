@@ -15,8 +15,9 @@ use milu_deer_domain::entities::{
     AddressSpec, DiscoveredDevice, FNOS_DEFAULT_HTTP_PORT, FNOS_DEFAULT_HTTPS_PORT, NasAccount,
     NasServerProbe, RemoteDirEntry, StoragePoolInfo, TEAM_FOLDER_SEGMENT, is_private_host,
 };
+use crate::network::sync_protocol::FnosSyncSession;
 use milu_deer_domain::errors::DomainError;
-use milu_deer_domain::ports::{NasGateway, NasLoginSession};
+use milu_deer_domain::ports::{NasGateway, NasLoginSession, SyncTransferSession};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{
@@ -121,7 +122,7 @@ fn ensure_rustls_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
-fn build_tls_config(trust_self_signed: bool) -> Arc<ClientConfig> {
+pub(crate) fn build_tls_config(trust_self_signed: bool) -> Arc<ClientConfig> {
     ensure_rustls_provider();
     if trust_self_signed {
         Arc::new(
@@ -141,7 +142,7 @@ fn build_tls_config(trust_self_signed: bool) -> Arc<ClientConfig> {
     }
 }
 
-fn build_ws_connector(use_https: bool, trust_self_signed: bool) -> Option<Connector> {
+pub(crate) fn build_ws_connector(use_https: bool, trust_self_signed: bool) -> Option<Connector> {
     if !use_https {
         return None;
     }
@@ -480,7 +481,7 @@ fn detect_local_ipv4_prefix() -> Option<[u8; 3]> {
 
 /// Real async fnOS & 飞牛同步 network gateway backed by a shared Tokio runtime.
 pub struct FnosNasGateway {
-    rt: Runtime,
+    rt: Arc<Runtime>,
 }
 
 impl Default for FnosNasGateway {
@@ -496,7 +497,7 @@ impl FnosNasGateway {
             .enable_all()
             .build()
             .expect("failed to start tokio runtime");
-        Self { rt }
+        Self { rt: Arc::new(rt) }
     }
 }
 
@@ -992,5 +993,14 @@ impl NasGateway for FnosNasGateway {
                 )))
             }
         })
+    }
+
+    fn open_sync_session(
+        &self,
+        account: &NasAccount,
+        watch_root: &str,
+    ) -> Result<Box<dyn SyncTransferSession>, DomainError> {
+        let session = FnosSyncSession::connect(Arc::clone(&self.rt), account, watch_root)?;
+        Ok(Box::new(session))
     }
 }

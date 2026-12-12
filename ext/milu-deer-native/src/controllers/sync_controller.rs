@@ -11,16 +11,22 @@ use milu_deer_application::use_cases::{
 };
 use milu_deer_domain::entities::{
     AppSettings, FilterRule, LogQueryFilter, LogStatus, NasAccount, RemoteDirEntry, SyncLogEntry,
-    SyncMode, SyncTask,
+    SyncMode, SyncTask, TaskStatus,
 };
-use milu_deer_domain::ports::LocalFileSystem;
+use milu_deer_domain::ports::{LocalFileSystem, SyncRepository};
 use milu_deer_infrastructure::fs::{StdLocalFileSystem, load_env_prefill};
 use milu_deer_infrastructure::network::FnosNasGateway;
 use milu_deer_infrastructure::repositories::JsonSyncRepository;
 use nsh_core::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+const AUTO_SYNC_POLL_INTERVAL_MS: u64 = 3_000;
+const AUTO_SYNC_ERROR_BACKOFF_SECS: u64 = 15;
 
 fn ok_json(data: Value) -> String {
     json!({ "ok": true, "data": data }).to_string()
@@ -215,27 +221,178 @@ struct SettingsPayload {
 }
 
 /// Composition root controller exposed to TSX as `SyncController`.
+///
+/// Runs a non-blocking background auto-sync worker (polling every 3s and waking
+/// immediately on task creation, edit, resume, or account reconnection) so local
+/// and remote changes sync automatically without manual intervention.
 #[class]
 pub struct SyncController {
-    gateway: FnosNasGateway,
-    repo: JsonSyncRepository,
-    fs: StdLocalFileSystem,
+    gateway: Arc<FnosNasGateway>,
+    repo: Arc<JsonSyncRepository>,
+    fs: Arc<StdLocalFileSystem>,
+    sync_lock: Arc<Mutex<()>>,
+    worker_stop: Arc<AtomicBool>,
+    worker_wakeup: Arc<(Mutex<u64>, Condvar)>,
+}
+
+impl Drop for SyncController {
+    fn drop(&mut self) {
+        self.worker_stop.store(true, Ordering::SeqCst);
+        let (lock, cvar) = &*self.worker_wakeup;
+        if let Ok(mut seq) = lock.lock() {
+            *seq = seq.wrapping_add(1);
+            cvar.notify_all();
+        }
+    }
+}
+
+impl SyncController {
+    fn notify_worker(&self) {
+        let (lock, cvar) = &*self.worker_wakeup;
+        if let Ok(mut seq) = lock.lock() {
+            *seq = seq.wrapping_add(1);
+            cvar.notify_all();
+        }
+    }
+
+    fn spawn_background_worker(
+        gateway: Arc<FnosNasGateway>,
+        repo: Arc<JsonSyncRepository>,
+        fs: Arc<StdLocalFileSystem>,
+        sync_lock: Arc<Mutex<()>>,
+        worker_stop: Arc<AtomicBool>,
+        worker_wakeup: Arc<(Mutex<u64>, Condvar)>,
+    ) {
+        let _ = std::thread::Builder::new()
+            .name("milu-sync-worker".into())
+            .spawn(move || {
+                // Brief startup settle delay so initial UI render completes instantaneously
+                std::thread::sleep(Duration::from_millis(500));
+
+                let mut error_backoff: HashMap<u64, Instant> = HashMap::new();
+                let mut last_seen_gen: u64 = 0;
+
+                while !worker_stop.load(Ordering::SeqCst) {
+                    let forced_wakeup = {
+                        let (lock, _) = &*worker_wakeup;
+                        let cur = lock.lock().map(|g| *g).unwrap_or(last_seen_gen);
+                        if cur != last_seen_gen {
+                            last_seen_gen = cur;
+                            true
+                        } else {
+                            false
+                        }
+                    };
+                    if forced_wakeup {
+                        error_backoff.clear();
+                    }
+
+                    if let Ok(tasks) = repo.list_tasks() {
+                        for task in tasks {
+                            if worker_stop.load(Ordering::SeqCst) {
+                                break;
+                            }
+                            if task.status == TaskStatus::Paused {
+                                continue;
+                            }
+                            if let Some(until) = error_backoff.get(&task.id) {
+                                if Instant::now() < *until {
+                                    continue;
+                                }
+                            }
+
+                            let Ok(_guard) = sync_lock.lock() else {
+                                break;
+                            };
+                            // Re-check task status inside the lock in case it was paused or deleted
+                            let active = repo
+                                .get_task(task.id)
+                                .ok()
+                                .flatten()
+                                .is_some_and(|t| t.status != TaskStatus::Paused);
+                            if !active {
+                                continue;
+                            }
+
+                            match RunSyncCycleUseCase::new(
+                                gateway.as_ref(),
+                                repo.as_ref(),
+                                fs.as_ref(),
+                            )
+                            .execute(task.id)
+                            {
+                                Ok(report) if report.error_count == 0 => {
+                                    error_backoff.remove(&task.id);
+                                }
+                                _ => {
+                                    error_backoff.insert(
+                                        task.id,
+                                        Instant::now()
+                                            + Duration::from_secs(AUTO_SYNC_ERROR_BACKOFF_SECS),
+                                    );
+                                }
+                            }
+                        }
+                    }
+
+                    if worker_stop.load(Ordering::SeqCst) {
+                        break;
+                    }
+
+                    let (lock, cvar) = &*worker_wakeup;
+                    if let Ok(guard) = lock.lock() {
+                        if *guard == last_seen_gen {
+                            let _ = cvar.wait_timeout(
+                                guard,
+                                Duration::from_millis(AUTO_SYNC_POLL_INTERVAL_MS),
+                            );
+                        }
+                    }
+                }
+            });
+    }
 }
 
 #[class]
 impl SyncController {
-    /// Creates a new sync controller backed by persistent local storage and live fnOS gateway.
+    /// Creates a new sync controller backed by persistent local storage, live fnOS gateway,
+    /// and a background automatic synchronization worker.
     pub fn new() -> Self {
+        let gateway = Arc::new(FnosNasGateway::new());
+        let repo = Arc::new(JsonSyncRepository::open_default());
+        let fs = Arc::new(StdLocalFileSystem);
+        let sync_lock = Arc::new(Mutex::new(()));
+        let worker_stop = Arc::new(AtomicBool::new(false));
+        let worker_wakeup = Arc::new((Mutex::new(0u64), Condvar::new()));
+
+        let disable_auto = cfg!(test)
+            || std::env::var("MILU_DEER_DISABLE_AUTO_SYNC")
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                .unwrap_or(false);
+        if !disable_auto {
+            Self::spawn_background_worker(
+                Arc::clone(&gateway),
+                Arc::clone(&repo),
+                Arc::clone(&fs),
+                Arc::clone(&sync_lock),
+                Arc::clone(&worker_stop),
+                Arc::clone(&worker_wakeup),
+            );
+        }
+
         Self {
-            gateway: FnosNasGateway::new(),
-            repo: JsonSyncRepository::open_default(),
-            fs: StdLocalFileSystem,
+            gateway,
+            repo,
+            fs,
+            sync_lock,
+            worker_stop,
+            worker_wakeup,
         }
     }
 
     /// Loads saved accounts, tasks, recent logs, settings, summary, and optional `.env` prefill.
     pub fn get_bootstrap_json(&self) -> String {
-        match GetBootstrapUseCase::new(&self.repo).execute() {
+        match GetBootstrapUseCase::new(self.repo.as_ref()).execute() {
             Ok(snap) => {
                 let env_prefill = load_env_prefill().map(|e| {
                     json!({
@@ -270,7 +427,7 @@ impl SyncController {
 
     /// Probes `/trimfn`, `/fn-sync/`, and `/sync/comm` on the target NAS.
     pub fn probe_server_json(&self, address: String, prefer_https: bool) -> String {
-        match ProbeNasServerUseCase::new(&self.gateway).execute(&address, prefer_https) {
+        match ProbeNasServerUseCase::new(self.gateway.as_ref()).execute(&address, prefer_https) {
             Ok(p) => ok_json(json!({
                 "address": p.address,
                 "host": p.host,
@@ -296,20 +453,23 @@ impl SyncController {
         password: String,
         prefer_https: bool,
     ) -> String {
-        match ConnectNasUseCase::new(&self.gateway, &self.repo).execute(
+        match ConnectNasUseCase::new(self.gateway.as_ref(), self.repo.as_ref()).execute(
             &address,
             &username,
             &password,
             prefer_https,
         ) {
-            Ok(acc) => ok_json(account_to_json(&acc)),
+            Ok(acc) => {
+                self.notify_worker();
+                ok_json(account_to_json(&acc))
+            }
             Err(e) => err_json(e),
         }
     }
 
     /// Removes a saved NAS account and its associated sync tasks.
     pub fn delete_account_json(&self, account_id: u32) -> String {
-        match DeleteNasAccountUseCase::new(&self.repo).execute(account_id as u64) {
+        match DeleteNasAccountUseCase::new(self.repo.as_ref()).execute(account_id as u64) {
             Ok(()) => ok_json(json!({ "deleted": account_id })),
             Err(e) => err_json(e),
         }
@@ -317,7 +477,7 @@ impl SyncController {
 
     /// Scans the local LAN subnet for fnOS devices.
     pub fn discover_lan_devices_json(&self) -> String {
-        match DiscoverLanDevicesUseCase::new(&self.gateway).execute() {
+        match DiscoverLanDevicesUseCase::new(self.gateway.as_ref()).execute() {
             Ok(list) => ok_json(json!(
                 list.into_iter()
                     .map(|d| json!({
@@ -346,7 +506,7 @@ impl SyncController {
         } else {
             Some(path.as_str())
         };
-        match BrowseRemoteDirsUseCase::new(&self.gateway, &self.repo)
+        match BrowseRemoteDirsUseCase::new(self.gateway.as_ref(), self.repo.as_ref())
             .execute(account_id as u64, opt, is_team)
         {
             Ok(entries) => {
@@ -358,7 +518,7 @@ impl SyncController {
 
     /// Creates a new folder on the remote NAS via `file.mkdir`.
     pub fn create_remote_dir_json(&self, account_id: u32, path: String) -> String {
-        match CreateRemoteDirUseCase::new(&self.gateway, &self.repo)
+        match CreateRemoteDirUseCase::new(self.gateway.as_ref(), self.repo.as_ref())
             .execute(account_id as u64, &path)
         {
             Ok(()) => ok_json(json!({ "path": path })),
@@ -423,8 +583,11 @@ impl SyncController {
             filter_rule: payload.filter_rule.map(Into::into).unwrap_or_default(),
             selective_paths: payload.selective_paths.unwrap_or_default(),
         };
-        match CreateTaskUseCase::new(&self.repo, &self.fs).execute(input) {
-            Ok(task) => ok_json(task_to_json(&task)),
+        match CreateTaskUseCase::new(self.repo.as_ref(), self.fs.as_ref()).execute(input) {
+            Ok(task) => {
+                self.notify_worker();
+                ok_json(task_to_json(&task))
+            }
             Err(e) => err_json(e),
         }
     }
@@ -450,15 +613,18 @@ impl SyncController {
             filter_rule: payload.filter_rule.map(Into::into).unwrap_or_default(),
             selective_paths: payload.selective_paths.unwrap_or_default(),
         };
-        match UpdateTaskUseCase::new(&self.repo, &self.fs).execute(input) {
-            Ok(task) => ok_json(task_to_json(&task)),
+        match UpdateTaskUseCase::new(self.repo.as_ref(), self.fs.as_ref()).execute(input) {
+            Ok(task) => {
+                self.notify_worker();
+                ok_json(task_to_json(&task))
+            }
             Err(e) => err_json(e),
         }
     }
 
     /// Pauses a sync task.
     pub fn pause_task_json(&self, task_id: u32) -> String {
-        match MutateTaskStateUseCase::new(&self.repo).pause(task_id as u64) {
+        match MutateTaskStateUseCase::new(self.repo.as_ref()).pause(task_id as u64) {
             Ok(task) => ok_json(task_to_json(&task)),
             Err(e) => err_json(e),
         }
@@ -466,15 +632,20 @@ impl SyncController {
 
     /// Resumes a paused sync task.
     pub fn resume_task_json(&self, task_id: u32) -> String {
-        match MutateTaskStateUseCase::new(&self.repo).resume(task_id as u64) {
-            Ok(task) => ok_json(task_to_json(&task)),
+        match MutateTaskStateUseCase::new(self.repo.as_ref()).resume(task_id as u64) {
+            Ok(task) => {
+                self.notify_worker();
+                ok_json(task_to_json(&task))
+            }
             Err(e) => err_json(e),
         }
     }
 
     /// Toggles on-demand cloud sync (`open_cloud`) for a task.
     pub fn set_open_cloud_json(&self, task_id: u32, open_cloud: bool) -> String {
-        match MutateTaskStateUseCase::new(&self.repo).set_open_cloud(task_id as u64, open_cloud) {
+        match MutateTaskStateUseCase::new(self.repo.as_ref())
+            .set_open_cloud(task_id as u64, open_cloud)
+        {
             Ok(task) => ok_json(task_to_json(&task)),
             Err(e) => err_json(e),
         }
@@ -482,15 +653,19 @@ impl SyncController {
 
     /// Deletes a sync task (without deleting synced local files).
     pub fn delete_task_json(&self, task_id: u32) -> String {
-        match MutateTaskStateUseCase::new(&self.repo).delete(task_id as u64) {
+        match MutateTaskStateUseCase::new(self.repo.as_ref()).delete(task_id as u64) {
             Ok(()) => ok_json(json!({ "deleted": task_id })),
             Err(e) => err_json(e),
         }
     }
 
-    /// Runs a live reconciliation sync cycle for the given task.
+    /// Runs a live reconciliation sync cycle for the given task under the sync lock.
     pub fn run_sync_now_json(&self, task_id: u32) -> String {
-        match RunSyncCycleUseCase::new(&self.gateway, &self.repo, &self.fs)
+        let _guard = match self.sync_lock.lock() {
+            Ok(g) => g,
+            Err(_) => return err_json("同步调度器忙，请稍后重试"),
+        };
+        match RunSyncCycleUseCase::new(self.gateway.as_ref(), self.repo.as_ref(), self.fs.as_ref())
             .execute(task_id as u64)
         {
             Ok(report) => ok_json(json!({
@@ -499,9 +674,14 @@ impl SyncController {
                 "remoteFilesScanned": report.remote_files_scanned,
                 "uploadedCount": report.uploaded_count,
                 "downloadedCount": report.downloaded_count,
+                "deletedLocalCount": report.deleted_local_count,
+                "deletedRemoteCount": report.deleted_remote_count,
+                "conflictCount": report.conflict_count,
                 "dirsCreated": report.dirs_created,
                 "skippedFiltered": report.skipped_filtered,
                 "errorCount": report.error_count,
+                "bytesUploaded": report.bytes_uploaded,
+                "bytesDownloaded": report.bytes_downloaded,
                 "summary": report.summary,
             })),
             Err(e) => err_json(e),
@@ -531,7 +711,7 @@ impl SyncController {
             since_ms,
             limit: payload.limit.unwrap_or(200),
         };
-        match ManageLogsUseCase::new(&self.repo, &self.fs).query(&filter) {
+        match ManageLogsUseCase::new(self.repo.as_ref(), self.fs.as_ref()).query(&filter) {
             Ok(logs) => ok_json(json!(logs.iter().map(log_to_json).collect::<Vec<_>>())),
             Err(e) => err_json(e),
         }
@@ -539,7 +719,7 @@ impl SyncController {
 
     /// Clears all persisted sync logs.
     pub fn clear_logs_json(&self) -> String {
-        match ManageLogsUseCase::new(&self.repo, &self.fs).clear_all() {
+        match ManageLogsUseCase::new(self.repo.as_ref(), self.fs.as_ref()).clear_all() {
             Ok(()) => ok_json(json!({ "cleared": true })),
             Err(e) => err_json(e),
         }
@@ -547,7 +727,7 @@ impl SyncController {
 
     /// Exports sync logs to a CSV file in Downloads and returns the exported path.
     pub fn export_logs_json(&self) -> String {
-        match ManageLogsUseCase::new(&self.repo, &self.fs).export_all() {
+        match ManageLogsUseCase::new(self.repo.as_ref(), self.fs.as_ref()).export_all() {
             Ok(path) => ok_json(json!({ "path": path })),
             Err(e) => err_json(e),
         }
@@ -569,7 +749,7 @@ impl SyncController {
             global_upload_speed_limit: payload.global_upload_speed_limit,
             global_download_speed_limit: payload.global_download_speed_limit,
         };
-        match ManageSettingsUseCase::new(&self.repo).update(settings) {
+        match ManageSettingsUseCase::new(self.repo.as_ref()).update(settings) {
             Ok(saved) => ok_json(settings_to_json(&saved)),
             Err(e) => err_json(e),
         }

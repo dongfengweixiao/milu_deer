@@ -127,6 +127,7 @@ fn run_screenshot(project_dir: &Path, out_arg: &str) -> ExitCode {
     let status = Command::new(&nsh)
         .current_dir(project_dir)
         .env("CARGO_HTTP_MULTIPLEXING", "false")
+        .env("MILU_DEER_DISABLE_AUTO_SYNC", "1")
         .arg("test")
         .arg("--target")
         .arg(platform)

@@ -160,9 +160,14 @@ export interface SyncCycleReportDto {
   remoteFilesScanned: number;
   uploadedCount: number;
   downloadedCount: number;
+  deletedLocalCount?: number;
+  deletedRemoteCount?: number;
+  conflictCount?: number;
   dirsCreated: number;
   skippedFiltered: number;
   errorCount: number;
+  bytesUploaded?: number;
+  bytesDownloaded?: number;
   summary: string;
 }
 

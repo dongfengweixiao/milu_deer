@@ -35,6 +35,16 @@ pub trait LocalFileSystem: Send + Sync {
     /// Creates a local subdirectory under `root_path`.
     fn create_local_dir(&self, full_path: &str) -> Result<(), DomainError>;
 
+    /// Deletes a local file or empty/recursive directory.
+    /// For directories, returns `Ok(true)` if removed or `Ok(false)` if skipped because excluded items remain.
+    fn delete_local_path(&self, full_path: &str, is_dir: bool) -> Result<bool, DomainError>;
+
+    /// Copies a local file (used for creating conflicted copies prior to downloading the remote version).
+    fn copy_local_file(&self, src_path: &str, dst_path: &str) -> Result<(), DomainError>;
+
+    /// Updates a local file's modification timestamp (Unix seconds).
+    fn set_file_mtime(&self, full_path: &str, mtime_secs: i64) -> Result<(), DomainError>;
+
     /// Exports sync logs to a file in the user's Downloads/temp directory and returns the file path.
     fn export_logs_text(&self, content: &str) -> Result<String, DomainError>;
 }

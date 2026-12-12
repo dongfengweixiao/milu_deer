@@ -1,4 +1,15 @@
-import { Image, openUrl, Scroll, signal, Text, View } from "nsh";
+import {
+  computed,
+  Image,
+  openUrl,
+  Scroll,
+  signal,
+  Text,
+  untracked,
+  View,
+  type Accessor,
+  type Signal,
+} from "nsh";
 import type { NasAccountDto, SyncTaskDto } from "../../adapters/syncGateway";
 import { ASSETS, formatNasDisplayPath } from "../assets";
 import type { SyncStore } from "../state/createSyncStore";
@@ -63,6 +74,454 @@ function formatConnLabel(account: NasAccountDto | null): string {
   return isPrivateIp(account.host) ? "局域网" : "公网 IP";
 }
 
+function sameTaskRefList(
+  a: readonly SyncTaskDto[],
+  b: readonly SyncTaskDto[],
+): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+interface TaskCardProps {
+  task: Accessor<SyncTaskDto>;
+  store: SyncStore;
+  openMenuTaskId: Signal<number | null>;
+  confirmDeleteId: Signal<number | null>;
+}
+
+function TaskCard(props: TaskCardProps) {
+  const { store, openMenuTaskId, confirmDeleteId } = props;
+  const taskId = untracked(() => props.task().id);
+  const p = () => getPalette(store.darkMode());
+
+  const taskName = computed(() => props.task().name);
+  const pcPath = computed(() => props.task().pcPath);
+  const nasDisplayPath = computed(() =>
+    formatNasDisplayPath(props.task().nasPath),
+  );
+  const statusCode = computed(() => props.task().status);
+  const statusInfo = computed(() => formatTaskStatus(statusCode()));
+  const statusLabel = computed(() => statusInfo().label);
+  const isPaused = computed(() => statusCode() === 3);
+  const syncModeLabel = computed(() => formatSyncModeLabel(props.task().mode));
+  const showCloudBadge = computed(
+    () => props.task().mode === "twoWay" && props.task().openCloud,
+  );
+  const showMirrorBadge = computed(
+    () => props.task().mode !== "twoWay" && props.task().openMirror,
+  );
+  const menuOpen = computed(() => openMenuTaskId() === taskId);
+  const isConfirmDelete = computed(() => confirmDeleteId() === taskId);
+
+  const badgeBg = computed(() => {
+    const tone = statusInfo().tone;
+    const pal = p();
+    if (tone === "success") return pal.success;
+    if (tone === "primary") return pal.primary;
+    if (tone === "danger") return pal.danger;
+    return pal.textMuted;
+  });
+
+  const badgeGlyph = computed(() => {
+    const tone = statusInfo().tone;
+    if (tone === "success") return "✓";
+    if (isPaused()) return "⏸";
+    if (tone === "danger") return "!";
+    return "↻";
+  });
+
+  const pauseGlyph = computed(() => (isPaused() ? "▶" : "■"));
+
+  return (
+    <View
+      testID={`task-card-${taskId}`}
+      style={{
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: p().border,
+        backgroundColor: p().surface,
+      }}
+    >
+      {/* Top Row: Folder Icon + Name/Status | Pause/Resume + More (...) */}
+      <View
+        style={{
+          paddingHorizontal: 18,
+          paddingVertical: 14,
+          borderBottomWidth: 1,
+          borderBottomColor: p().border,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+        }}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 12,
+            flex: 1,
+          }}
+        >
+          {/* Folder Icon with Status Badge */}
+          <View style={{ width: 38, height: 34 }}>
+            <Image
+              src={ASSETS.files.folderIcon}
+              style={{ width: 34, height: 32 }}
+            />
+            <View
+              style={{
+                position: "absolute",
+                right: 0,
+                bottom: 0,
+                width: 15,
+                height: 15,
+                borderRadius: 8,
+                backgroundColor: badgeBg(),
+                borderWidth: 1.5,
+                borderColor: p().surface,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 9,
+                  fontWeight: "700",
+                  color: "#FFFFFF",
+                }}
+              >
+                {badgeGlyph()}
+              </Text>
+            </View>
+          </View>
+
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text
+              style={{
+                fontSize: 14,
+                fontWeight: "700",
+                color: p().textPrimary,
+                numberOfLines: 1,
+              }}
+            >
+              {taskName()}
+            </Text>
+            <Text
+              testID={`task-status-${taskId}`}
+              style={{
+                fontSize: 12,
+                color: p().textMuted,
+                numberOfLines: 1,
+              }}
+            >
+              {statusLabel()}
+            </Text>
+          </View>
+        </View>
+
+        {/* Right Controls: Circular Pause/Resume + More Menu (...) */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <View
+            testID={`task-toggle-pause-${taskId}`}
+            onPress={() => {
+              openMenuTaskId.set(null);
+              if (isPaused()) {
+                store.resumeTask(taskId);
+              } else {
+                store.pauseTask(taskId);
+              }
+            }}
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: 14,
+              borderWidth: 1.5,
+              borderColor: p().textSecondary,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 10,
+                fontWeight: "700",
+                color: p().textPrimary,
+              }}
+            >
+              {pauseGlyph()}
+            </Text>
+          </View>
+
+          <View
+            testID={`task-more-btn-${taskId}`}
+            onPress={() => {
+              confirmDeleteId.set(null);
+              openMenuTaskId.set(menuOpen() ? null : taskId);
+            }}
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: 14,
+              backgroundColor: menuOpen() ? p().surfaceHover : p().surfaceAlt,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 13,
+                fontWeight: "700",
+                color: p().textPrimary,
+              }}
+            >
+              ···
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Bottom 3-Column Info Strip (Screenshot 095936 & 101044) */}
+      <View
+        style={{
+          paddingHorizontal: 18,
+          paddingVertical: 14,
+          flexDirection: "row",
+          alignItems: "flex-start",
+          gap: 16,
+        }}
+      >
+        <View style={{ flex: 1.35, gap: 4 }}>
+          <Text style={{ fontSize: 11, color: p().textMuted }}>
+            电脑文件路径
+          </Text>
+          <Text
+            style={{
+              fontSize: 13,
+              color: p().textPrimary,
+              numberOfLines: 1,
+            }}
+          >
+            {pcPath()}
+          </Text>
+        </View>
+
+        <View style={{ flex: 1.35, gap: 4 }}>
+          <Text style={{ fontSize: 11, color: p().textMuted }}>
+            NAS 文件路径
+          </Text>
+          <Text
+            style={{
+              fontSize: 13,
+              color: p().textPrimary,
+              numberOfLines: 1,
+            }}
+          >
+            {nasDisplayPath()}
+          </Text>
+        </View>
+
+        <View style={{ width: 110, gap: 4 }}>
+          <Text style={{ fontSize: 11, color: p().textMuted }}>规则设置</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Text style={{ fontSize: 13, color: p().textSecondary }}>
+              {syncModeLabel()}
+            </Text>
+            <If when={showCloudBadge()}>
+              <Text
+                testID={`task-cloud-badge-${taskId}`}
+                style={{ fontSize: 13, color: p().primary }}
+              >
+                ☁
+              </Text>
+            </If>
+            <If when={showMirrorBadge()}>
+              <Text
+                style={{
+                  fontSize: 11,
+                  color: p().primary,
+                }}
+              >
+                镜像
+              </Text>
+            </If>
+          </View>
+        </View>
+      </View>
+
+      {/* Inline Popover Menu under "..." (matches Screenshot 095936.png) */}
+      <If when={menuOpen()}>
+        <View
+          testID={`task-menu-${taskId}`}
+          style={{
+            position: "absolute",
+            top: 48,
+            right: 16,
+            width: 118,
+            borderRadius: 8,
+            borderWidth: 1,
+            borderColor: p().borderStrong,
+            backgroundColor: p().surfaceAlt,
+            paddingVertical: 6,
+            gap: 2,
+          }}
+        >
+          <View
+            onPress={() => {
+              openMenuTaskId.set(null);
+              store.runSyncNow(taskId);
+            }}
+            style={{ paddingHorizontal: 14, paddingVertical: 8 }}
+          >
+            <Text style={{ fontSize: 13, color: p().textPrimary }}>
+              立即同步
+            </Text>
+          </View>
+          <View
+            onPress={() => {
+              openMenuTaskId.set(null);
+              store.openEditTaskWizard(props.task());
+            }}
+            style={{ paddingHorizontal: 14, paddingVertical: 8 }}
+          >
+            <Text style={{ fontSize: 13, color: p().textPrimary }}>
+              任务设置
+            </Text>
+          </View>
+          <View
+            onPress={() => {
+              openMenuTaskId.set(null);
+              store.openLogsForTask(taskId);
+            }}
+            style={{ paddingHorizontal: 14, paddingVertical: 8 }}
+          >
+            <Text style={{ fontSize: 13, color: p().textPrimary }}>
+              同步日志
+            </Text>
+          </View>
+          <If
+            when={isConfirmDelete()}
+            else={
+              <View
+                onPress={() => confirmDeleteId.set(taskId)}
+                style={{ paddingHorizontal: 14, paddingVertical: 8 }}
+              >
+                <Text style={{ fontSize: 13, color: p().danger }}>删除</Text>
+              </View>
+            }
+          >
+            <View
+              onPress={() => {
+                openMenuTaskId.set(null);
+                confirmDeleteId.set(null);
+                store.deleteTask(taskId);
+              }}
+              style={{
+                paddingHorizontal: 14,
+                paddingVertical: 8,
+                backgroundColor: p().dangerSoft,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 13,
+                  fontWeight: "700",
+                  color: p().danger,
+                }}
+              >
+                确认删除
+              </Text>
+            </View>
+          </If>
+        </View>
+      </If>
+    </View>
+  );
+}
+
+interface DeviceGroupSectionProps {
+  group: Accessor<DeviceTaskGroup>;
+  store: SyncStore;
+  openMenuTaskId: Signal<number | null>;
+  confirmDeleteId: Signal<number | null>;
+}
+
+function DeviceGroupSection(props: DeviceGroupSectionProps) {
+  const { store, openMenuTaskId, confirmDeleteId } = props;
+  const deviceId = untracked(() => props.group().deviceId);
+  const p = () => getPalette(store.darkMode());
+
+  const nasName = computed(() => props.group().nasName);
+  const connLabel = computed(() => props.group().connLabel);
+  const endpoint = computed(() => props.group().endpoint);
+  const groupTasks = computed(() => props.group().tasks);
+
+  return (
+    <View testID={`device-group-${deviceId}`} style={{ gap: 12 }}>
+      {/* Device Group Header: [icon] NanoPiR5C 局域网 | 192.168.10.156:5667 ✎ */}
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          paddingHorizontal: 2,
+        }}
+      >
+        <Image
+          src={ASSETS.files.localNasIcon}
+          style={{ width: 16, height: 16 }}
+        />
+        <Text
+          style={{
+            fontSize: 13,
+            fontWeight: "600",
+            color: p().textPrimary,
+          }}
+        >
+          {nasName()}
+        </Text>
+        <Text style={{ fontSize: 12, color: p().textMuted }}>
+          {connLabel()}
+        </Text>
+        <View
+          style={{
+            width: 1,
+            height: 10,
+            backgroundColor: p().borderStrong,
+          }}
+        />
+        <Text style={{ fontSize: 12, color: p().textMuted }}>
+          {endpoint()}
+        </Text>
+        <View
+          onPress={() => store.openConnectModal()}
+          style={{ paddingHorizontal: 4, paddingVertical: 2 }}
+        >
+          <Text style={{ fontSize: 12, color: p().textMuted }}>✎</Text>
+        </View>
+      </View>
+
+      {/* Task Cards inside this Device Group (keyed by task.id for partial updates) */}
+      <View style={{ gap: 14 }}>
+        <Each of={groupTasks()} key={(t) => t.id}>
+          {(task) => (
+            <TaskCard
+              task={task}
+              store={store}
+              openMenuTaskId={openMenuTaskId}
+              confirmDeleteId={confirmDeleteId}
+            />
+          )}
+        </Each>
+      </View>
+    </View>
+  );
+}
+
 export function TasksPage(props: TasksPageProps) {
   const { store } = props;
   const p = () => getPalette(store.darkMode());
@@ -70,13 +529,15 @@ export function TasksPage(props: TasksPageProps) {
   const openMenuTaskId = signal<number | null>(null);
   const confirmDeleteId = signal<number | null>(null);
 
-  const isOnboarding = () => store.tasks().length === 0;
+  const isOnboarding = computed(() => store.tasks().length === 0);
 
   const currentGuideImage = () => {
     const step = guideStep();
     const dark = store.darkMode();
-    if (step === 0) return dark ? ASSETS.guide.guideDark0 : ASSETS.guide.guideLight0;
-    if (step === 1) return dark ? ASSETS.guide.guideDark1 : ASSETS.guide.guideLight1;
+    if (step === 0)
+      return dark ? ASSETS.guide.guideDark0 : ASSETS.guide.guideLight0;
+    if (step === 1)
+      return dark ? ASSETS.guide.guideDark1 : ASSETS.guide.guideLight1;
     return dark ? ASSETS.guide.guideDark2 : ASSETS.guide.guideLight2;
   };
 
@@ -86,11 +547,19 @@ export function TasksPage(props: TasksPageProps) {
     });
   };
 
-  // Group sync tasks by the server's unique device ID (`account.nasId`)
-  const deviceGroups = (): DeviceTaskGroup[] => {
+  // Group sync tasks by the server's unique device ID (`account.nasId`),
+  // reusing unchanged group and task-list references so refreshes only update affected cards.
+  const deviceGroups = computed<DeviceTaskGroup[]>((prev) => {
     const accMap = new Map<number, NasAccountDto>();
     for (const acc of store.accounts()) {
       accMap.set(acc.id, acc);
+    }
+
+    const prevById = new Map<string, DeviceTaskGroup>();
+    if (prev) {
+      for (const g of prev) {
+        prevById.set(g.deviceId, g);
+      }
     }
 
     const groups = new Map<string, DeviceTaskGroup>();
@@ -114,8 +583,35 @@ export function TasksPage(props: TasksPageProps) {
         });
       }
     }
-    return Array.from(groups.values());
-  };
+
+    const nextGroups: DeviceTaskGroup[] = [];
+    let changed = !prev || prev.length !== groups.size;
+    let idx = 0;
+    for (const next of groups.values()) {
+      const old = prevById.get(next.deviceId);
+      let chosen = next;
+      if (old) {
+        const tasksUnchanged = sameTaskRefList(old.tasks, next.tasks);
+        const headerUnchanged =
+          old.account === next.account &&
+          old.nasName === next.nasName &&
+          old.connLabel === next.connLabel &&
+          old.endpoint === next.endpoint;
+        if (tasksUnchanged && headerUnchanged) {
+          chosen = old;
+        } else if (tasksUnchanged) {
+          chosen = { ...next, tasks: old.tasks };
+        }
+      }
+      nextGroups.push(chosen);
+      if (!changed && prev && prev[idx] !== chosen) {
+        changed = true;
+      }
+      idx += 1;
+    }
+
+    return !changed && prev ? prev : nextGroups;
+  });
 
   return (
     <View testID="tasks-page" style={{ flex: 1, padding: 20, gap: 16 }}>
@@ -138,8 +634,27 @@ export function TasksPage(props: TasksPageProps) {
         </Text>
       </View>
 
-      {/* 3-Step Onboarding Flow when there are 0 tasks */}
-      {isOnboarding() ? (
+      {/* 3-Step Onboarding Flow when there are 0 tasks; persistent Scroll list otherwise */}
+      <If
+        when={isOnboarding()}
+        else={
+          /* Sync Tasks Grouped by Server Unique Device ID (Screenshots 095936 & 101044) */
+          <Scroll testID="tasks-list-scroll" style={{ flex: 1 }}>
+            <View style={{ gap: 20, paddingBottom: 24 }}>
+              <Each of={deviceGroups()} key={(g) => g.deviceId}>
+                {(group) => (
+                  <DeviceGroupSection
+                    group={group}
+                    store={store}
+                    openMenuTaskId={openMenuTaskId}
+                    confirmDeleteId={confirmDeleteId}
+                  />
+                )}
+              </Each>
+            </View>
+          </Scroll>
+        }
+      >
         <View
           testID="tasks-empty-state"
           style={{
@@ -253,7 +768,9 @@ export function TasksPage(props: TasksPageProps) {
                 </Text>
               </View>
 
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+              >
                 {guideStep() > 0 ? (
                   <View
                     testID="guide-prev-btn"
@@ -285,7 +802,9 @@ export function TasksPage(props: TasksPageProps) {
                   <View
                     testID="guide-next-btn"
                     onPress={() =>
-                      guideStep.set(Math.min(GUIDE_STEPS.length - 1, guideStep() + 1))
+                      guideStep.set(
+                        Math.min(GUIDE_STEPS.length - 1, guideStep() + 1),
+                      )
                     }
                     style={{
                       width: 152,
@@ -345,395 +864,7 @@ export function TasksPage(props: TasksPageProps) {
             </View>
           </View>
         </View>
-      ) : (
-        /* Sync Tasks Grouped by Server Unique Device ID (Screenshots 095936 & 101044) */
-        <Scroll style={{ flex: 1 }}>
-          <View style={{ gap: 20, paddingBottom: 24 }}>
-            {deviceGroups().map((group) => (
-              <View
-                testID={`device-group-${group.deviceId}`}
-                style={{ gap: 12 }}
-              >
-                {/* Device Group Header: [icon] NanoPiR5C 局域网 | 192.168.10.156:5667 ✎ */}
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    paddingHorizontal: 2,
-                  }}
-                >
-                  <Image
-                    src={ASSETS.files.localNasIcon}
-                    style={{ width: 16, height: 16 }}
-                  />
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      fontWeight: "600",
-                      color: p().textPrimary,
-                    }}
-                  >
-                    {group.nasName}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: p().textMuted }}>
-                    {group.connLabel}
-                  </Text>
-                  <View
-                    style={{
-                      width: 1,
-                      height: 10,
-                      backgroundColor: p().borderStrong,
-                    }}
-                  />
-                  <Text style={{ fontSize: 12, color: p().textMuted }}>
-                    {group.endpoint}
-                  </Text>
-                  <View
-                    onPress={() => store.openConnectModal()}
-                    style={{ paddingHorizontal: 4, paddingVertical: 2 }}
-                  >
-                    <Text style={{ fontSize: 12, color: p().textMuted }}>✎</Text>
-                  </View>
-                </View>
-
-                {/* Task Cards inside this Device Group */}
-                <View style={{ gap: 14 }}>
-                  {group.tasks.map((task) => {
-                    const st = formatTaskStatus(task.status);
-                    const isPaused = task.status === 3;
-                    const menuOpen = () => openMenuTaskId() === task.id;
-                    const badgeBg =
-                      st.tone === "success"
-                        ? p().success
-                        : st.tone === "primary"
-                          ? p().primary
-                          : st.tone === "danger"
-                            ? p().danger
-                            : p().textMuted;
-                    const badgeGlyph =
-                      st.tone === "success"
-                        ? "✓"
-                        : isPaused
-                          ? "⏸"
-                          : st.tone === "danger"
-                            ? "!"
-                            : "↻";
-
-                    return (
-                      <View
-                        testID={`task-card-${task.id}`}
-                        style={{
-                          borderRadius: 10,
-                          borderWidth: 1,
-                          borderColor: p().border,
-                          backgroundColor: p().surface,
-                        }}
-                      >
-                        {/* Top Row: Folder Icon + Name/Status | Pause/Resume + More (...) */}
-                        <View
-                          style={{
-                            paddingHorizontal: 18,
-                            paddingVertical: 14,
-                            borderBottomWidth: 1,
-                            borderBottomColor: p().border,
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: 12,
-                          }}
-                        >
-                          <View
-                            style={{
-                              flexDirection: "row",
-                              alignItems: "center",
-                              gap: 12,
-                              flex: 1,
-                            }}
-                          >
-                            {/* Folder Icon with Status Badge */}
-                            <View style={{ width: 38, height: 34 }}>
-                              <Image
-                                src={ASSETS.files.folderIcon}
-                                style={{ width: 34, height: 32 }}
-                              />
-                              <View
-                                style={{
-                                  position: "absolute",
-                                  right: 0,
-                                  bottom: 0,
-                                  width: 15,
-                                  height: 15,
-                                  borderRadius: 8,
-                                  backgroundColor: badgeBg,
-                                  borderWidth: 1.5,
-                                  borderColor: p().surface,
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                }}
-                              >
-                                <Text
-                                  style={{
-                                    fontSize: 9,
-                                    fontWeight: "700",
-                                    color: "#FFFFFF",
-                                  }}
-                                >
-                                  {badgeGlyph}
-                                </Text>
-                              </View>
-                            </View>
-
-                            <View style={{ flex: 1, gap: 2 }}>
-                              <Text
-                                style={{
-                                  fontSize: 14,
-                                  fontWeight: "700",
-                                  color: p().textPrimary,
-                                  numberOfLines: 1,
-                                }}
-                              >
-                                {task.name}
-                              </Text>
-                              <Text
-                                style={{
-                                  fontSize: 12,
-                                  color: p().textMuted,
-                                  numberOfLines: 1,
-                                }}
-                              >
-                                {st.label}
-                              </Text>
-                            </View>
-                          </View>
-
-                          {/* Right Controls: Circular Pause/Resume + More Menu (...) */}
-                          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                            <View
-                              testID={`task-toggle-pause-${task.id}`}
-                              onPress={() => {
-                                openMenuTaskId.set(null);
-                                if (isPaused) {
-                                  store.resumeTask(task.id);
-                                } else {
-                                  store.pauseTask(task.id);
-                                }
-                              }}
-                              style={{
-                                width: 28,
-                                height: 28,
-                                borderRadius: 14,
-                                borderWidth: 1.5,
-                                borderColor: p().textSecondary,
-                                alignItems: "center",
-                                justifyContent: "center",
-                              }}
-                            >
-                              <Text
-                                style={{
-                                  fontSize: 10,
-                                  fontWeight: "700",
-                                  color: p().textPrimary,
-                                }}
-                              >
-                                {isPaused ? "▶" : "■"}
-                              </Text>
-                            </View>
-
-                            <View
-                              testID={`task-more-btn-${task.id}`}
-                              onPress={() => {
-                                confirmDeleteId.set(null);
-                                openMenuTaskId.set(menuOpen() ? null : task.id);
-                              }}
-                              style={{
-                                width: 28,
-                                height: 28,
-                                borderRadius: 14,
-                                backgroundColor: menuOpen()
-                                  ? p().surfaceHover
-                                  : p().surfaceAlt,
-                                alignItems: "center",
-                                justifyContent: "center",
-                              }}
-                            >
-                              <Text
-                                style={{
-                                  fontSize: 13,
-                                  fontWeight: "700",
-                                  color: p().textPrimary,
-                                }}
-                              >
-                                ···
-                              </Text>
-                            </View>
-                          </View>
-                        </View>
-
-                        {/* Bottom 3-Column Info Strip (Screenshot 095936 & 101044) */}
-                        <View
-                          style={{
-                            paddingHorizontal: 18,
-                            paddingVertical: 14,
-                            flexDirection: "row",
-                            alignItems: "flex-start",
-                            gap: 16,
-                          }}
-                        >
-                          <View style={{ flex: 1.35, gap: 4 }}>
-                            <Text style={{ fontSize: 11, color: p().textMuted }}>
-                              电脑文件路径
-                            </Text>
-                            <Text
-                              style={{
-                                fontSize: 13,
-                                color: p().textPrimary,
-                                numberOfLines: 1,
-                              }}
-                            >
-                              {task.pcPath}
-                            </Text>
-                          </View>
-
-                          <View style={{ flex: 1.35, gap: 4 }}>
-                            <Text style={{ fontSize: 11, color: p().textMuted }}>
-                              NAS 文件路径
-                            </Text>
-                            <Text
-                              style={{
-                                fontSize: 13,
-                                color: p().textPrimary,
-                                numberOfLines: 1,
-                              }}
-                            >
-                              {formatNasDisplayPath(task.nasPath)}
-                            </Text>
-                          </View>
-
-                          <View style={{ width: 110, gap: 4 }}>
-                            <Text style={{ fontSize: 11, color: p().textMuted }}>
-                              规则设置
-                            </Text>
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                              <Text style={{ fontSize: 13, color: p().textSecondary }}>
-                                {formatSyncModeLabel(task.mode)}
-                              </Text>
-                              {task.mode === "twoWay" && task.openCloud ? (
-                                <Text
-                                  testID={`task-cloud-badge-${task.id}`}
-                                  style={{ fontSize: 13, color: p().primary }}
-                                >
-                                  ☁
-                                </Text>
-                              ) : null}
-                              {task.mode !== "twoWay" && task.openMirror ? (
-                                <Text
-                                  style={{
-                                    fontSize: 11,
-                                    color: p().primary,
-                                  }}
-                                >
-                                  镜像
-                                </Text>
-                              ) : null}
-                            </View>
-                          </View>
-                        </View>
-
-                        {/* Inline Popover Menu under "..." (matches Screenshot 095936.png) */}
-                        {menuOpen() ? (
-                          <View
-                            testID={`task-menu-${task.id}`}
-                            style={{
-                              position: "absolute",
-                              top: 48,
-                              right: 16,
-                              width: 118,
-                              borderRadius: 8,
-                              borderWidth: 1,
-                              borderColor: p().borderStrong,
-                              backgroundColor: p().surfaceAlt,
-                              paddingVertical: 6,
-                              gap: 2,
-                            }}
-                          >
-                            <View
-                              onPress={() => {
-                                openMenuTaskId.set(null);
-                                store.runSyncNow(task.id);
-                              }}
-                              style={{ paddingHorizontal: 14, paddingVertical: 8 }}
-                            >
-                              <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                                立即同步
-                              </Text>
-                            </View>
-                            <View
-                              onPress={() => {
-                                openMenuTaskId.set(null);
-                                store.openEditTaskWizard(task);
-                              }}
-                              style={{ paddingHorizontal: 14, paddingVertical: 8 }}
-                            >
-                              <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                                任务设置
-                              </Text>
-                            </View>
-                            <View
-                              onPress={() => {
-                                openMenuTaskId.set(null);
-                                store.openLogsForTask(task.id);
-                              }}
-                              style={{ paddingHorizontal: 14, paddingVertical: 8 }}
-                            >
-                              <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                                同步日志
-                              </Text>
-                            </View>
-                            {confirmDeleteId() === task.id ? (
-                              <View
-                                onPress={() => {
-                                  openMenuTaskId.set(null);
-                                  confirmDeleteId.set(null);
-                                  store.deleteTask(task.id);
-                                }}
-                                style={{
-                                  paddingHorizontal: 14,
-                                  paddingVertical: 8,
-                                  backgroundColor: p().dangerSoft,
-                                }}
-                              >
-                                <Text
-                                  style={{
-                                    fontSize: 13,
-                                    fontWeight: "700",
-                                    color: p().danger,
-                                  }}
-                                >
-                                  确认删除
-                                </Text>
-                              </View>
-                            ) : (
-                              <View
-                                onPress={() => confirmDeleteId.set(task.id)}
-                                style={{ paddingHorizontal: 14, paddingVertical: 8 }}
-                              >
-                                <Text style={{ fontSize: 13, color: p().danger }}>
-                                  删除
-                                </Text>
-                              </View>
-                            )}
-                          </View>
-                        ) : null}
-                      </View>
-                    );
-                  })}
-                </View>
-              </View>
-            ))}
-          </View>
-        </Scroll>
-      )}
+      </If>
     </View>
   );
 }

@@ -86,6 +86,7 @@ impl<'a, R: SyncRepository, F: LocalFileSystem> CreateTaskUseCase<'a, R, F> {
             open_mirror: input.open_mirror,
             filter_rule: input.filter_rule,
             selective_paths: input.selective_paths,
+            sync_snapshot: Vec::new(),
             total_items: 0,
             synced_items: 0,
             error_items: 0,
@@ -129,14 +130,24 @@ impl<'a, R: SyncRepository, F: LocalFileSystem> UpdateTaskUseCase<'a, R, F> {
         )?;
         self.fs.ensure_directory(&input.pc_path)?;
 
+        let new_nas = input.nas_path.trim().to_owned();
+        let new_pc = input.pc_path.trim().to_owned();
+        let mode_changed = task.mode != input.mode;
+        let mirror_widened = !task.open_mirror && input.open_mirror;
+        let path_changed = task.nas_path != new_nas || task.pc_path != new_pc;
+
         task.name = input.name.trim().to_owned();
         task.mode = input.mode;
-        task.nas_path = input.nas_path.trim().to_owned();
-        task.pc_path = input.pc_path.trim().to_owned();
+        task.nas_path = new_nas;
+        task.pc_path = new_pc;
         task.open_cloud = input.open_cloud;
         task.open_mirror = input.open_mirror;
         task.filter_rule = input.filter_rule;
         task.selective_paths = input.selective_paths;
+        if mode_changed || mirror_widened || path_changed {
+            // Matches decompiled fn-sync-client rule (0x296c569): clearing baselines on mode change / widened deletion
+            task.sync_snapshot.clear();
+        }
         task.updated_at = now_ms();
 
         self.repo.save_task(task)

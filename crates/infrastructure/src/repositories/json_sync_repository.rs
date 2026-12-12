@@ -1,6 +1,6 @@
 use milu_deer_domain::entities::{
     AppSettings, ConnectionType, FilterRule, LogQueryFilter, LogStatus, NasAccount,
-    SyncActionCode, SyncLogEntry, SyncMode, SyncTask, TaskStatus,
+    SyncActionCode, SyncLogEntry, SyncMode, SyncTask, SyncedEntryState, TaskStatus,
 };
 use milu_deer_domain::errors::DomainError;
 use milu_deer_domain::ports::SyncRepository;
@@ -46,6 +46,17 @@ struct StoredFilterRule {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+struct StoredSyncedEntry {
+    rel_path: String,
+    is_dir: bool,
+    local_size: u64,
+    local_mtime: i64,
+    local_blake3: String,
+    remote_size: u64,
+    remote_mtime: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct StoredTask {
     id: u64,
     nas_acc_id: u64,
@@ -61,6 +72,8 @@ struct StoredTask {
     open_mirror: bool,
     filter_rule: StoredFilterRule,
     selective_paths: Vec<String>,
+    #[serde(default)]
+    sync_snapshot: Vec<StoredSyncedEntry>,
     total_items: u64,
     synced_items: u64,
     error_items: u64,
@@ -246,6 +259,19 @@ fn to_domain_task(s: &StoredTask) -> SyncTask {
             size_upper_bound: s.filter_rule.size_upper_bound,
         },
         selective_paths: s.selective_paths.clone(),
+        sync_snapshot: s
+            .sync_snapshot
+            .iter()
+            .map(|e| SyncedEntryState {
+                rel_path: e.rel_path.clone(),
+                is_dir: e.is_dir,
+                local_size: e.local_size,
+                local_mtime: e.local_mtime,
+                local_blake3: e.local_blake3.clone(),
+                remote_size: e.remote_size,
+                remote_mtime: e.remote_mtime,
+            })
+            .collect(),
         total_items: s.total_items,
         synced_items: s.synced_items,
         error_items: s.error_items,
@@ -281,6 +307,19 @@ fn from_domain_task(t: &SyncTask) -> StoredTask {
             size_upper_bound: t.filter_rule.size_upper_bound,
         },
         selective_paths: t.selective_paths.clone(),
+        sync_snapshot: t
+            .sync_snapshot
+            .iter()
+            .map(|e| StoredSyncedEntry {
+                rel_path: e.rel_path.clone(),
+                is_dir: e.is_dir,
+                local_size: e.local_size,
+                local_mtime: e.local_mtime,
+                local_blake3: e.local_blake3.clone(),
+                remote_size: e.remote_size,
+                remote_mtime: e.remote_mtime,
+            })
+            .collect(),
         total_items: t.total_items,
         synced_items: t.synced_items,
         error_items: t.error_items,

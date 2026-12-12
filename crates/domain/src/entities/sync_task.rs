@@ -215,6 +215,7 @@ pub struct SyncTask {
     pub open_mirror: bool,
     pub filter_rule: FilterRule,
     pub selective_paths: Vec<String>,
+    pub sync_snapshot: Vec<SyncedEntryState>,
     pub total_items: u64,
     pub synced_items: u64,
     pub error_items: u64,
@@ -347,6 +348,30 @@ pub struct LocalFileEntry {
     pub blake3_hex: String,
 }
 
+/// Remote file or directory discovered recursively via `/sync/travel`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteSyncEntry {
+    pub rel_path: String,
+    pub full_path: String,
+    pub name: String,
+    pub is_dir: bool,
+    pub size: u64,
+    pub mtime: i64,
+    pub ctime: i64,
+}
+
+/// Per-path baseline snapshot recorded after each sync cycle for three-way reconciliation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncedEntryState {
+    pub rel_path: String,
+    pub is_dir: bool,
+    pub local_size: u64,
+    pub local_mtime: i64,
+    pub local_blake3: String,
+    pub remote_size: u64,
+    pub remote_mtime: i64,
+}
+
 /// Summary of a single sync reconciliation pass.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncCycleReport {
@@ -355,9 +380,14 @@ pub struct SyncCycleReport {
     pub remote_files_scanned: u64,
     pub uploaded_count: u64,
     pub downloaded_count: u64,
+    pub deleted_local_count: u64,
+    pub deleted_remote_count: u64,
+    pub conflict_count: u64,
     pub dirs_created: u64,
     pub skipped_filtered: u64,
     pub error_count: u64,
+    pub bytes_uploaded: u64,
+    pub bytes_downloaded: u64,
     pub summary: String,
 }
 

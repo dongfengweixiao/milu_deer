@@ -1,6 +1,7 @@
-import { signal, type Accessor } from "nsh";
+import { batch, signal, untracked, type Accessor } from "nsh";
 import type {
   AppSettingsDto,
+  BootstrapDto,
   CreateTaskPayload,
   DashboardSummaryDto,
   DiscoveredDeviceDto,
@@ -17,6 +18,15 @@ import type {
   SyncTaskDto,
   UpdateTaskPayload,
 } from "../../adapters/syncGateway";
+import {
+  isSameAccount,
+  isSameEnvPrefill,
+  isSameLog,
+  isSameSettings,
+  isSameSummary,
+  isSameTask,
+  reconcileById,
+} from "./reconcile";
 
 export interface ToastMessage {
   kind: "info" | "success" | "error";
@@ -151,30 +161,75 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     }, 3800);
   };
 
+  const applyBootstrapData = (d: BootstrapDto, includeMeta: boolean) => {
+    untracked(() => {
+      batch(() => {
+        const nextAccounts = reconcileById(accounts(), d.accounts, isSameAccount);
+        if (nextAccounts !== accounts()) {
+          accounts.set(nextAccounts);
+        }
+
+        const nextTasks = reconcileById(tasks(), d.tasks, isSameTask);
+        if (nextTasks !== tasks()) {
+          tasks.set(nextTasks);
+        }
+
+        if (!isSameSummary(summary(), d.summary)) {
+          summary.set(d.summary);
+        }
+
+        if (includeMeta || activeTab() !== "log") {
+          const nextLogs = reconcileById(logs(), d.recentLogs, isSameLog);
+          if (nextLogs !== logs()) {
+            logs.set(nextLogs);
+          }
+        }
+
+        if (includeMeta) {
+          if (!isSameSettings(settings(), d.settings)) {
+            settings.set(d.settings);
+          }
+          if (darkMode() !== d.settings.darkMode) {
+            darkMode.set(d.settings.darkMode);
+          }
+          if (!isSameEnvPrefill(envPrefill(), d.envPrefill)) {
+            envPrefill.set(d.envPrefill);
+          }
+          const nextVersion = d.appVersion || "0.1.0";
+          if (appVersion() !== nextVersion) {
+            appVersion.set(nextVersion);
+          }
+
+          const curSel = selectedAccountId();
+          if (curSel !== null && !d.accounts.some((a) => a.id === curSel)) {
+            selectedAccountId.set(null);
+          }
+        }
+      });
+    });
+  };
+
   const refreshBootstrap = () => {
     const res = gateway.getBootstrap();
     if (!res.ok || !res.data) {
       if (res.error) showToast("error", res.error);
       return;
     }
-    const d = res.data;
-    accounts.set(d.accounts);
-    tasks.set(d.tasks);
-    logs.set(d.recentLogs);
-    settings.set(d.settings);
-    darkMode.set(d.settings.darkMode);
-    summary.set(d.summary);
-    envPrefill.set(d.envPrefill);
-    appVersion.set(d.appVersion || "0.1.0");
-
-    const curSel = selectedAccountId();
-    if (curSel !== null && !d.accounts.some((a) => a.id === curSel)) {
-      selectedAccountId.set(null);
-    }
+    applyBootstrapData(res.data, true);
   };
 
   // Hydrate immediately on store creation
   refreshBootstrap();
+
+  // Keep task statuses, transfer counts, and logs live-updated as the Rust background
+  // sync worker automatically reconciles local and NAS changes.
+  const pollBootstrapSilently = () => {
+    if (busy()) return;
+    const res = gateway.getBootstrap();
+    if (!res.ok || !res.data) return;
+    applyBootstrapData(res.data, false);
+  };
+  setInterval(pollBootstrapSilently, 2000);
 
   return {
     activeTab,

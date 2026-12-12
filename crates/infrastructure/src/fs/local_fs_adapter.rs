@@ -289,6 +289,55 @@ impl LocalFileSystem for StdLocalFileSystem {
             .map_err(|e| DomainError::FileSystem(format!("创建本地目录失败: {e}")))
     }
 
+    fn delete_local_path(&self, full_path: &str, is_dir: bool) -> Result<bool, DomainError> {
+        let p = Path::new(full_path);
+        if !p.exists() {
+            return Ok(true);
+        }
+        if is_dir {
+            // Preserve directories that still contain excluded/filtered items (`0x29679eb`).
+            let mut entries = fs::read_dir(p)
+                .map_err(|e| DomainError::FileSystem(format!("检查本地目录失败: {e}")))?;
+            if entries.next().is_some() {
+                return Ok(false);
+            }
+            fs::remove_dir(p)
+                .map_err(|e| DomainError::FileSystem(format!("删除本地目录失败: {e}")))?;
+            Ok(true)
+        } else {
+            match fs::remove_file(p) {
+                Ok(()) => Ok(true),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(true),
+                Err(e) => Err(DomainError::FileSystem(format!("删除本地文件失败: {e}"))),
+            }
+        }
+    }
+
+    fn copy_local_file(&self, src_path: &str, dst_path: &str) -> Result<(), DomainError> {
+        let dst = Path::new(dst_path);
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| DomainError::FileSystem(format!("创建冲突副本目录失败: {e}")))?;
+        }
+        fs::copy(src_path, dst)
+            .map_err(|e| DomainError::FileSystem(format!("创建冲突副本失败: {e}")))?;
+        Ok(())
+    }
+
+    fn set_file_mtime(&self, full_path: &str, mtime_secs: i64) -> Result<(), DomainError> {
+        if mtime_secs <= 0 {
+            return Ok(());
+        }
+        let target_time = UNIX_EPOCH + std::time::Duration::from_secs(mtime_secs as u64);
+        let file = fs::File::options()
+            .write(true)
+            .open(full_path)
+            .map_err(|e| DomainError::FileSystem(format!("打开文件设置时间戳失败: {e}")))?;
+        file.set_modified(target_time)
+            .map_err(|e| DomainError::FileSystem(format!("设置文件修改时间失败: {e}")))?;
+        Ok(())
+    }
+
     fn export_logs_text(&self, content: &str) -> Result<String, DomainError> {
         let base_dir = std::env::var("USERPROFILE")
             .map(|p| PathBuf::from(p).join("Downloads"))

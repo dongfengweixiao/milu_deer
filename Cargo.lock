@@ -1049,6 +1049,7 @@ dependencies = [
  "milu-deer-domain",
  "num-bigint",
  "rand 0.8.8",
+ "ring",
  "rustls",
  "serde",
  "serde_json",

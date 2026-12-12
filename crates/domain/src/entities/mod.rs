@@ -15,8 +15,8 @@ pub use sync_log::{LogQueryFilter, LogStatus, SyncActionCode, SyncLogEntry};
 pub use sync_task::{
     CONFLICT_COPY_MARKER, DEFAULT_IGNORE_EXTS, DEFAULT_SIZE_LOWER_BOUND_BYTES,
     DEFAULT_SIZE_UPPER_BOUND_BYTES, FilterRule, LEGACY_SYNC_TEMP_DIR_NAME, LocalFileEntry,
-    MAX_SIZE_UPPER_BOUND_BYTES, MAX_SYNC_TASKS, MAX_TASK_NAME_CHARS, SYNC_TEMP_DIR_NAME,
-    SYSTEM_ALWAYS_IGNORED_EXTS, SyncCycleReport, SyncMode, SyncTask, TaskStatus,
-    format_conflict_copy_name, is_drive_root_path, normalize_sync_path, paths_overlap,
-    validate_task_params,
+    MAX_SIZE_UPPER_BOUND_BYTES, MAX_SYNC_TASKS, MAX_TASK_NAME_CHARS, RemoteSyncEntry,
+    SYNC_TEMP_DIR_NAME, SYSTEM_ALWAYS_IGNORED_EXTS, SyncCycleReport, SyncMode, SyncTask,
+    SyncedEntryState, TaskStatus, format_conflict_copy_name, is_drive_root_path,
+    normalize_sync_path, paths_overlap, validate_task_params,
 };
