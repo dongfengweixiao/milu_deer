@@ -2,5 +2,6 @@
 
 pub mod crypto;
 pub mod fs;
+pub mod logging;
 pub mod network;
 pub mod repositories;

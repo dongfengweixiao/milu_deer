@@ -15,8 +15,9 @@ use milu_deer_domain::entities::{
 };
 use milu_deer_domain::ports::{LocalFileSystem, SyncRepository};
 use milu_deer_infrastructure::fs::{StdLocalFileSystem, load_env_prefill};
+use milu_deer_infrastructure::logging::init_default_logging;
 use milu_deer_infrastructure::network::FnosNasGateway;
-use milu_deer_infrastructure::repositories::JsonSyncRepository;
+use milu_deer_infrastructure::repositories::SqliteSyncRepository;
 use nsh_core::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -228,7 +229,7 @@ struct SettingsPayload {
 #[class]
 pub struct SyncController {
     gateway: Arc<FnosNasGateway>,
-    repo: Arc<JsonSyncRepository>,
+    repo: Arc<SqliteSyncRepository>,
     fs: Arc<StdLocalFileSystem>,
     sync_lock: Arc<Mutex<()>>,
     worker_stop: Arc<AtomicBool>,
@@ -257,7 +258,7 @@ impl SyncController {
 
     fn spawn_background_worker(
         gateway: Arc<FnosNasGateway>,
-        repo: Arc<JsonSyncRepository>,
+        repo: Arc<SqliteSyncRepository>,
         fs: Arc<StdLocalFileSystem>,
         sync_lock: Arc<Mutex<()>>,
         worker_stop: Arc<AtomicBool>,
@@ -323,8 +324,40 @@ impl SyncController {
                             {
                                 Ok(report) if report.error_count == 0 => {
                                     error_backoff.remove(&task.id);
+                                    if report.uploaded_count > 0
+                                        || report.downloaded_count > 0
+                                        || report.deleted_local_count > 0
+                                        || report.deleted_remote_count > 0
+                                    {
+                                        tracing::info!(
+                                            task_id = task.id,
+                                            uploaded = report.uploaded_count,
+                                            downloaded = report.downloaded_count,
+                                            deleted_local = report.deleted_local_count,
+                                            deleted_remote = report.deleted_remote_count,
+                                            "Background sync cycle completed with changes"
+                                        );
+                                    }
                                 }
-                                _ => {
+                                Ok(report) => {
+                                    tracing::warn!(
+                                        task_id = task.id,
+                                        errors = report.error_count,
+                                        summary = %report.summary,
+                                        "Background sync cycle finished with errors; entering backoff"
+                                    );
+                                    error_backoff.insert(
+                                        task.id,
+                                        Instant::now()
+                                            + Duration::from_secs(AUTO_SYNC_ERROR_BACKOFF_SECS),
+                                    );
+                                }
+                                Err(err) => {
+                                    tracing::error!(
+                                        task_id = task.id,
+                                        error = %err,
+                                        "Background sync cycle failed; entering backoff"
+                                    );
                                     error_backoff.insert(
                                         task.id,
                                         Instant::now()
@@ -358,8 +391,20 @@ impl SyncController {
     /// Creates a new sync controller backed by persistent local storage, live fnOS gateway,
     /// and a background automatic synchronization worker.
     pub fn new() -> Self {
+        init_default_logging();
+
         let gateway = Arc::new(FnosNasGateway::new());
-        let repo = Arc::new(JsonSyncRepository::open_default());
+        let repo = Arc::new(match SqliteSyncRepository::open_default() {
+            Ok(r) => r,
+            Err(err) => {
+                tracing::error!(
+                    error = %err,
+                    "Failed to open disk SqliteSyncRepository; falling back to in-memory SQLite"
+                );
+                SqliteSyncRepository::in_memory()
+                    .expect("in-memory SqliteSyncRepository initialization failed")
+            }
+        });
         let fs = Arc::new(StdLocalFileSystem);
         let sync_lock = Arc::new(Mutex::new(()));
         let worker_stop = Arc::new(AtomicBool::new(false));
