@@ -6,6 +6,9 @@ import downloadOnlyLight from "../../assets/modes/download_only_light.png";
 import twoWayDark from "../../assets/modes/two_way_dark.png";
 import uploadOnlyDark from "../../assets/modes/upload_only_dark.png";
 import downloadOnlyDark from "../../assets/modes/download_only_dark.png";
+import twoWayDarkDefault from "../../assets/modes/two_way_dark_default.png";
+import uploadOnlyDarkDefault from "../../assets/modes/upload_only_dark_default.png";
+import downloadOnlyDarkDefault from "../../assets/modes/download_only_dark_default.png";
 
 import noDataLight from "../../assets/empty/no_data_light.png";
 import noDataDark from "../../assets/empty/no_data_dark.png";
@@ -54,6 +57,9 @@ export const ASSETS = {
     twoWayDark,
     uploadOnlyDark,
     downloadOnlyDark,
+    twoWayDarkDefault,
+    uploadOnlyDarkDefault,
+    downloadOnlyDarkDefault,
   },
   empty: {
     noDataLight,
@@ -102,14 +108,53 @@ export const ASSETS = {
 export function getSyncModeImage(
   mode: "twoWay" | "uploadOnly" | "downloadOnly",
   dark: boolean,
+  selected = true,
 ): ImageAsset {
   if (mode === "twoWay") {
-    return dark ? ASSETS.modes.twoWayDark : ASSETS.modes.twoWayLight;
+    if (dark) {
+      return selected ? ASSETS.modes.twoWayDark : ASSETS.modes.twoWayDarkDefault;
+    }
+    return ASSETS.modes.twoWayLight;
   }
   if (mode === "uploadOnly") {
-    return dark ? ASSETS.modes.uploadOnlyDark : ASSETS.modes.uploadOnlyLight;
+    if (dark) {
+      return selected
+        ? ASSETS.modes.uploadOnlyDark
+        : ASSETS.modes.uploadOnlyDarkDefault;
+    }
+    return ASSETS.modes.uploadOnlyLight;
   }
-  return dark ? ASSETS.modes.downloadOnlyDark : ASSETS.modes.downloadOnlyLight;
+  if (dark) {
+    return selected
+      ? ASSETS.modes.downloadOnlyDark
+      : ASSETS.modes.downloadOnlyDarkDefault;
+  }
+  return ASSETS.modes.downloadOnlyLight;
+}
+
+/**
+ * Formats a raw fnOS NAS path (e.g. `vol1/1000/docker-compose` or `vol1/@team/docs`)
+ * into the human-readable Chinese display path matching the original app:
+ * `存储空间 1/我的文件/docker-compose` or `存储空间 1/团队文件/docs`.
+ */
+export function formatNasDisplayPath(rawPath: string): string {
+  const clean = rawPath.trim().replace(/^\/+/, "");
+  if (!clean) return "";
+  const parts = clean.split("/");
+  if (parts.length === 0) return clean;
+  const volMatch = /^vol(\d+)$/i.exec(parts[0]);
+  if (!volMatch) return rawPath;
+  const volLabel = `存储空间 ${volMatch[1]}`;
+  if (parts.length === 1) return volLabel;
+  if (parts[1] === "@team") {
+    const rest = parts.slice(2).join("/");
+    return rest ? `${volLabel}/团队文件/${rest}` : `${volLabel}/团队文件`;
+  }
+  if (/^\d+$/.test(parts[1])) {
+    const rest = parts.slice(2).join("/");
+    return rest ? `${volLabel}/我的文件/${rest}` : `${volLabel}/我的文件`;
+  }
+  return `${volLabel}/${parts.slice(1).join("/")}`;
 }
 
 export function getFileIcon(name: string, isDir: boolean): ImageAsset {

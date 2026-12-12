@@ -84,6 +84,7 @@ export interface SyncTaskDto {
   pcPath: string;
   status: number;
   openCloud: boolean;
+  openMirror: boolean;
   filterRule: FilterRuleDto;
   selectivePaths: string[];
   totalItems: number;
@@ -172,6 +173,7 @@ export interface CreateTaskPayload {
   nasPath: string;
   pcPath: string;
   openCloud: boolean;
+  openMirror: boolean;
   filterRule: FilterRuleDto;
   selectivePaths: string[];
 }
@@ -183,6 +185,7 @@ export interface UpdateTaskPayload {
   nasPath: string;
   pcPath: string;
   openCloud: boolean;
+  openMirror: boolean;
   filterRule: FilterRuleDto;
   selectivePaths: string[];
 }
@@ -222,6 +225,7 @@ export interface SyncGateway {
   ): GatewayResult<RemoteDirEntryDto[]>;
   createRemoteDir(accountId: number, path: string): GatewayResult<{ path: string }>;
   listLocalDirs(path: string): GatewayResult<LocalDirItemDto[]>;
+  pickLocalFolder(initialPath: string): GatewayResult<{ path: string | null }>;
   createTask(payload: CreateTaskPayload): GatewayResult<SyncTaskDto>;
   updateTask(payload: UpdateTaskPayload): GatewayResult<SyncTaskDto>;
   pauseTask(taskId: number): GatewayResult<SyncTaskDto>;
@@ -267,6 +271,8 @@ export function createNativeSyncGateway(): SyncGateway {
       parseEnvelope<{ path: string }>(ctrl.createRemoteDirJson(accountId, path)),
     listLocalDirs: (path) =>
       parseEnvelope<LocalDirItemDto[]>(ctrl.listLocalDirsJson(path)),
+    pickLocalFolder: (initialPath) =>
+      parseEnvelope<{ path: string | null }>(ctrl.pickLocalFolderJson(initialPath)),
     createTask: (payload) =>
       parseEnvelope<SyncTaskDto>(ctrl.createTaskJson(JSON.stringify(payload))),
     updateTask: (payload) =>

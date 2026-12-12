@@ -210,6 +210,54 @@ impl LocalFileSystem for StdLocalFileSystem {
         Ok(dirs)
     }
 
+    fn pick_local_folder(&self, initial_path: Option<&str>) -> Result<Option<String>, DomainError> {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            use std::process::Command;
+
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            let init_escaped = initial_path
+                .map(|s| s.trim().replace('\'', "''"))
+                .unwrap_or_default();
+            let ps_script = format!(
+                "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; \
+                 Add-Type -AssemblyName System.Windows.Forms; \
+                 $dlg = New-Object System.Windows.Forms.FolderBrowserDialog; \
+                 $dlg.Description = '选择需要同步的本地文件夹'; \
+                 $dlg.UseDescriptionForTitle = $true; \
+                 $dlg.ShowNewFolderButton = $true; \
+                 if ('{init_escaped}' -ne '' -and (Test-Path '{init_escaped}')) {{ $dlg.SelectedPath = '{init_escaped}' }}; \
+                 $owner = New-Object System.Windows.Forms.Form; \
+                 $owner.TopMost = $true; \
+                 $res = $dlg.ShowDialog($owner); \
+                 $owner.Dispose(); \
+                 if ($res -eq [System.Windows.Forms.DialogResult]::OK) {{ [Console]::Out.Write($dlg.SelectedPath) }}"
+            );
+
+            let output = Command::new("powershell")
+                .args(["-NoProfile", "-STA", "-Command", &ps_script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+                .map_err(|e| DomainError::FileSystem(format!("打开系统文件夹选择器失败: {e}")))?;
+
+            if !output.status.success() {
+                return Ok(None);
+            }
+            let selected = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+            if selected.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(selected))
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = initial_path;
+            Ok(None)
+        }
+    }
+
     fn scan_sync_tree(
         &self,
         root_path: &str,

@@ -321,6 +321,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                   value={address()}
                   placeholder="请输入IP 地址、域名或 FN ID"
                   onChange={(e) => handleAddressChange(e.value)}
+                  style={{ fontSize: 13, color: p().textPrimary }}
                 />
               </View>
               {address().length > 0 ? (
@@ -905,6 +906,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                     username.set(e.value);
                     loginError.set(null);
                   }}
+                  style={{ fontSize: 13, color: p().textPrimary }}
                 />
               </View>
             </View>
@@ -943,6 +945,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                       password.set(e.value);
                       loginError.set(null);
                     }}
+                    style={{ fontSize: 13, color: p().textPrimary }}
                   />
                 </View>
                 <View

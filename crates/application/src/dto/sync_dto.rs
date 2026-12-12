@@ -10,6 +10,7 @@ pub struct CreateTaskInput {
     pub nas_path: String,
     pub pc_path: String,
     pub open_cloud: bool,
+    pub open_mirror: bool,
     pub filter_rule: FilterRule,
     pub selective_paths: Vec<String>,
 }
@@ -22,6 +23,7 @@ pub struct UpdateTaskInput {
     pub nas_path: String,
     pub pc_path: String,
     pub open_cloud: bool,
+    pub open_mirror: bool,
     pub filter_rule: FilterRule,
     pub selective_paths: Vec<String>,
 }

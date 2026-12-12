@@ -18,6 +18,11 @@ pub trait LocalFileSystem: Send + Sync {
     /// Lists subdirectories of a local directory (or Windows drive roots when `path` is empty).
     fn list_local_dirs(&self, path: Option<&str>) -> Result<Vec<LocalDirItem>, DomainError>;
 
+    /// Opens the operating system's native folder picker dialog and returns the selected path.
+    fn pick_local_folder(&self, _initial_path: Option<&str>) -> Result<Option<String>, DomainError> {
+        Ok(None)
+    }
+
     /// Scans a local sync directory, applying `filter_rule` and computing BLAKE3 hashes for files.
     /// Returns `(included_entries, skipped_filtered_count)`.
     fn scan_sync_tree(

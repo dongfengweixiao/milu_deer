@@ -212,6 +212,7 @@ pub struct SyncTask {
     pub pc_path: String,
     pub status: TaskStatus,
     pub open_cloud: bool,
+    pub open_mirror: bool,
     pub filter_rule: FilterRule,
     pub selective_paths: Vec<String>,
     pub total_items: u64,

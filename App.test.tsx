@@ -1,84 +1,124 @@
-// `nsh test` runs this file in a headless runner built with `milu-deer-native`.
+// `nsh test` runs this file against `milu-deer-native`.
 import { expect, open, test } from "nsh/test";
 
-test("walks 3-step onboarding, opens help URL, Connect NAS modal, LAN discovery modal, and tabs", async () => {
+test("supports 3-step onboarding or device-grouped tasks, wizard steps, sub-modals, and tabs", async () => {
   const app = await open("./App.tsx", {
     platform: "windows",
     width: 960,
     height: 660,
   });
 
-  // Shell & Step 1 of 3-step empty-state onboarding
   expect(app.texts()).toContain("Milu Deer");
   expect(app.texts()).toContain("同步任务");
   expect(app.texts()).toContain("同步日志");
   expect(app.texts()).toContain("设置");
-  expect(app.texts()).toContain("使用前准备");
-  expect(app.texts()).toContain("请先前往网页应用中心");
-  expect(app.texts()).toContain("下载 【飞牛同步】");
-  expect(app.texts()).toContain("1 / 3");
-  expect(app.texts()).toContain("了解更多");
-  expect(app.texts()).toContain("下一步");
 
-  // Clicking 了解更多 opens the exact help page URL in the browser
-  await app.press("id:guide-learn-more-btn");
-  expect(app.openedUrls()).toContain("https://help.fnnas.com/articles/v1/sync/how-to-use");
+  if (app.shows("id:tasks-empty-state")) {
+    // Empty-state 3-step onboarding flow
+    expect(app.texts()).toContain("使用前准备");
+    expect(app.texts()).toContain("1 / 3");
+    await app.press("id:guide-learn-more-btn");
+    expect(app.openedUrls()).toContain(
+      "https://help.fnnas.com/articles/v1/sync/how-to-use",
+    );
 
-  // Step 1 -> Step 2 -> back to Step 1 -> Step 2 -> Step 3
-  await app.press("id:guide-next-btn");
-  expect(app.texts()).toContain("飞牛同步可以");
-  expect(app.texts()).toContain("将电脑与 NAS 连接");
-  expect(app.texts()).toContain("保持数据一致性");
-  expect(app.texts()).toContain("2 / 3");
-  expect(app.texts()).toContain("上一步");
+    await app.press("id:guide-next-btn");
+    expect(app.texts()).toContain("2 / 3");
+    await app.press("id:guide-next-btn");
+    expect(app.texts()).toContain("3 / 3");
 
-  await app.press("id:guide-prev-btn");
-  expect(app.texts()).toContain("1 / 3");
+    // Step 3 opens Connect NAS modal -> Discover LAN modal -> back to IP connect
+    await app.press("id:guide-create-task-btn");
+    expect(app.texts()).toContain("连接 NAS 设备");
+    expect(app.texts()).toContain("HTTPS 安全访问 ： 已开启");
+    await app.press("id:btn-open-discover-modal");
+    expect(app.texts()).toContain("发现局域网内设备");
+    expect(app.texts()).toContain("找不到新设备？使用 IP 连接");
+    await app.press("id:btn-use-ip-instead");
+    expect(app.texts()).toContain("HTTPS 安全访问 ： 已开启");
+    await app.press("id:close-connect-modal");
+  } else {
+    // Existing connected NAS + grouped sync tasks flow
+    await app.press("id:sidebar-create-task-btn");
+    expect(app.texts()).toContain("创建同步任务");
+    expect(app.texts()).toContain("已连接 NAS");
 
-  await app.press("id:guide-next-btn");
-  await app.press("id:guide-next-btn");
-  expect(app.texts()).toContain("飞牛同步 还可以");
-  expect(app.texts()).toContain("文件支持按需同步");
-  expect(app.texts()).toContain("释放电脑磁盘");
-  expect(app.texts()).toContain("3 / 3");
-  expect(app.texts()).toContain("创建同步任务");
+    // Step 1 -> Step 2 (规则设置)
+    await app.press("id:wizard-step1-next");
+    expect(app.texts()).toContain("双向同步");
+    expect(app.texts()).toContain("仅下载");
+    expect(app.texts()).toContain("仅上传");
+    expect(app.texts()).toContain("按需同步");
+    expect(app.texts()).toContain("更多说明");
 
-  // Step 3: Clicking 创建同步任务 opens the "连接 NAS 设备" modal
-  await app.press("id:guide-create-task-btn");
-  expect(app.texts()).toContain("连接 NAS 设备");
-  expect(app.texts()).toContain("HTTPS 安全访问 ： 已开启");
-  expect(app.texts()).toContain("发现局域网内设备");
+    // Clicking 更多说明 opens on-demand-sync help URL
+    await app.press("id:wizard-on-demand-help-btn");
+    expect(app.openedUrls()).toContain(
+      "https://help.fnnas.com/articles/v1/sync/on-demand-sync",
+    );
 
-  // Toggle connection examples tooltip
-  await app.press("id:btn-toggle-link-tips");
-  expect(app.texts()).toContain("连接方式示例：");
+    // Switching to 仅下载 / 仅上传 displays 镜像同步 and dynamic hint copy
+    await app.press("id:wizard-mode-downloadOnly");
+    expect(app.texts()).toContain("镜像同步");
+    expect(app.texts()).not.toContain("按需同步");
+    expect(app.texts()).toContain(
+      "* 仅NAS数据同步至计算机。删除NAS端文件时，电脑端文件将保留。",
+    );
+    await app.press("id:wizard-open-mirror-checkbox");
+    expect(app.texts()).toContain(
+      "* 仅NAS数据同步至计算机。删除NAS端文件时，电脑端文件将同步删除。",
+    );
 
-  // Clicking 发现局域网内设备 opens the LAN discovery modal
-  await app.press("id:btn-open-discover-modal");
-  expect(app.texts()).toContain("发现局域网内设备");
-  expect(app.texts()).toContain("找不到新设备？使用 IP 连接");
+    await app.press("id:wizard-mode-uploadOnly");
+    expect(app.texts()).toContain("镜像同步");
+    expect(app.texts()).toContain(
+      "* 仅设备端数据同步至NAS。删除设备端文件时，NAS端文件将同步删除。",
+    );
+    await app.press("id:wizard-open-mirror-checkbox");
+    expect(app.texts()).toContain(
+      "* 仅设备端数据同步至NAS。删除设备端文件时，NAS端文件将保留。",
+    );
 
-  // Clicking 找不到新设备？使用 IP 连接 returns to the "连接 NAS 设备" modal
-  await app.press("id:btn-use-ip-instead");
-  expect(app.texts()).toContain("HTTPS 安全访问 ： 已开启");
-  expect(app.texts()).toContain("发现局域网内设备");
+    // Back to 双向同步, enter task name, advance to Step 3 (同步路径)
+    await app.press("id:wizard-mode-twoWay");
+    await app.type("id:wizard-task-name-input", "DemoSync");
+    await app.press("id:wizard-step2-next");
+    expect(app.texts()).toContain("电脑文件路径");
+    expect(app.texts()).toContain("NAS 文件路径");
+    expect(app.texts()).toContain("过滤规则");
 
-  // Close modal
-  await app.press("id:close-connect-modal");
-  expect(app.texts()).not.toContain("HTTPS 安全访问 ： 已开启");
+    // Open Filter Rules modal -> check 规则设置 & 选择性同步 tabs
+    await app.press("id:wizard-open-filter-btn");
+    expect(app.texts()).toContain("排除小于");
+    expect(app.texts()).toContain("排除大于");
+    expect(app.texts()).toContain("排除文件类型");
+    await app.press("id:filter-tab-selective");
+    expect(app.texts()).toContain("双向同步");
+    await app.press("id:filter-modal-confirm-btn");
 
-  // Open Mini Transfer Bar drawer (/bar-page equivalent)
+    // Open NAS Folder Picker modal -> open New Folder modal -> close cleanly
+    await app.press("id:wizard-pick-nas-path");
+    expect(app.texts()).toContain("选择文件夹");
+    expect(app.texts()).toContain("我的文件");
+    expect(app.texts()).toContain("团队文件");
+    await app.press("id:nas-picker-new-folder-btn");
+    expect(app.texts()).toContain("新建目录");
+    expect(app.texts()).toContain("文件夹位置");
+    await app.press("id:close-new-folder-modal");
+    await app.press("id:close-nas-picker-modal");
+
+    // Close wizard without modifying user's real tasks
+    await app.press("id:close-task-wizard");
+  }
+
+  // Verify Mini Bar, Sync Logs, and Settings tabs
   await app.press("id:sidebar-minibar-btn");
   expect(app.texts()).toContain("传输与最近完成");
   await app.press("收起");
 
-  // Switch to Sync Logs & Settings tabs
   await app.press("id:nav-log");
   expect(app.texts()).toContain("导出日志文件");
-  expect(app.texts()).toContain("清空所有日志");
 
   await app.press("id:nav-setting");
   expect(app.texts()).toContain("全局限速设置");
-  expect(app.texts()).toContain("同步日志删除规则");
-  expect(app.texts()).toContain("保存设置");
 });

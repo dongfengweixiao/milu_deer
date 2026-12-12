@@ -40,6 +40,8 @@ export interface SyncStore {
   // Modals & drawers
   readonly connectModalOpen: Accessor<boolean>;
   readonly taskWizardOpen: Accessor<boolean>;
+  readonly wizardSkipDeviceStep: Accessor<boolean>;
+  readonly wizardInitialAccountId: Accessor<number | null>;
   readonly editingTask: Accessor<SyncTaskDto | null>;
   readonly miniBarOpen: Accessor<boolean>;
   readonly discoveredDevices: Accessor<DiscoveredDeviceDto[]>;
@@ -47,10 +49,14 @@ export interface SyncStore {
 
   // Navigation & UI
   setActiveTab(tab: NavTab): void;
+  openLogsForTask(taskId: number): void;
   setSelectedAccountId(id: number | null): void;
   openConnectModal(): void;
   closeConnectModal(): void;
-  openCreateTaskWizard(): void;
+  openCreateTaskWizard(opts?: {
+    skipDeviceStep?: boolean;
+    initialAccountId?: number;
+  }): void;
   openEditTaskWizard(task: SyncTaskDto): void;
   closeTaskWizard(): void;
   toggleMiniBar(): void;
@@ -72,6 +78,7 @@ export interface SyncStore {
   listRemoteDirs(accountId: number, path: string, isTeam: boolean): RemoteDirEntryDto[];
   createRemoteDir(accountId: number, path: string): boolean;
   listLocalDirs(path: string): LocalDirItemDto[];
+  pickLocalFolder(initialPath?: string): string | null;
   createTask(payload: CreateTaskPayload): boolean;
   updateTask(payload: UpdateTaskPayload): boolean;
   pauseTask(taskId: number): void;
@@ -125,6 +132,8 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
 
   const connectModalOpen = signal<boolean>(false);
   const taskWizardOpen = signal<boolean>(false);
+  const wizardSkipDeviceStep = signal<boolean>(false);
+  const wizardInitialAccountId = signal<number | null>(null);
   const editingTask = signal<SyncTaskDto | null>(null);
   const miniBarOpen = signal<boolean>(false);
   const discoveredDevices = signal<DiscoveredDeviceDto[]>([]);
@@ -183,6 +192,8 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
 
     connectModalOpen,
     taskWizardOpen,
+    wizardSkipDeviceStep,
+    wizardInitialAccountId,
     editingTask,
     miniBarOpen,
     discoveredDevices,
@@ -195,28 +206,40 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
         if (res.ok && res.data) logs.set(res.data);
       }
     },
+    openLogsForTask: (taskId) => {
+      activeTab.set("log");
+      const res = gateway.queryLogs({ taskId, limit: 200 });
+      if (res.ok && res.data) logs.set(res.data);
+    },
     setSelectedAccountId: (id) => selectedAccountId.set(id),
     openConnectModal: () => {
       probeResult.set(null);
       connectModalOpen.set(true);
     },
     closeConnectModal: () => connectModalOpen.set(false),
-    openCreateTaskWizard: () => {
+    openCreateTaskWizard: (opts) => {
       if (accounts().length === 0) {
         showToast("info", "请先连接一台飞牛 NAS 设备");
         connectModalOpen.set(true);
         return;
       }
       editingTask.set(null);
+      wizardSkipDeviceStep.set(Boolean(opts?.skipDeviceStep));
+      wizardInitialAccountId.set(
+        opts?.initialAccountId ?? accounts()[0]?.id ?? null,
+      );
       taskWizardOpen.set(true);
     },
     openEditTaskWizard: (task) => {
       editingTask.set(task);
+      wizardSkipDeviceStep.set(true);
+      wizardInitialAccountId.set(task.nasAccId);
       taskWizardOpen.set(true);
     },
     closeTaskWizard: () => {
       taskWizardOpen.set(false);
       editingTask.set(null);
+      wizardSkipDeviceStep.set(false);
     },
     toggleMiniBar: () => miniBarOpen.set(!miniBarOpen()),
     closeMiniBar: () => miniBarOpen.set(false),
@@ -252,10 +275,11 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       refreshBootstrap();
       connectModalOpen.set(false);
       showToast("success", `登录授权成功：${res.data.nasName} (${res.data.username})`);
-      if (tasks().length === 0) {
-        editingTask.set(null);
-        taskWizardOpen.set(true);
-      }
+      // Entering task creation right after login skips Step 1 ("同步设备")
+      editingTask.set(null);
+      wizardSkipDeviceStep.set(true);
+      wizardInitialAccountId.set(res.data.id);
+      taskWizardOpen.set(true);
       return true;
     },
 
@@ -312,6 +336,15 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
         return [];
       }
       return res.data;
+    },
+
+    pickLocalFolder: (initialPath = "") => {
+      const res = gateway.pickLocalFolder(initialPath);
+      if (!res.ok) {
+        showToast("error", res.error || "打开本机文件夹选择器失败");
+        return null;
+      }
+      return res.data?.path ?? null;
     },
 
     createTask: (payload) => {

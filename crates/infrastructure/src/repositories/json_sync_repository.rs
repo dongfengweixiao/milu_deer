@@ -57,6 +57,8 @@ struct StoredTask {
     pc_path: String,
     status: u8,
     open_cloud: bool,
+    #[serde(default)]
+    open_mirror: bool,
     filter_rule: StoredFilterRule,
     selective_paths: Vec<String>,
     total_items: u64,
@@ -233,6 +235,7 @@ fn to_domain_task(s: &StoredTask) -> SyncTask {
         pc_path: s.pc_path.clone(),
         status: TaskStatus::from_code(s.status),
         open_cloud: s.open_cloud,
+        open_mirror: s.open_mirror,
         filter_rule: FilterRule {
             ignore_dotfiles: s.filter_rule.ignore_dotfiles,
             enable_ignore_ext: s.filter_rule.enable_ignore_ext,
@@ -267,6 +270,7 @@ fn from_domain_task(t: &SyncTask) -> StoredTask {
         pc_path: t.pc_path.clone(),
         status: t.status.code(),
         open_cloud: t.open_cloud,
+        open_mirror: t.open_mirror,
         filter_rule: StoredFilterRule {
             ignore_dotfiles: t.filter_rule.ignore_dotfiles,
             enable_ignore_ext: t.filter_rule.enable_ignore_ext,

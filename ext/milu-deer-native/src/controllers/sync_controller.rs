@@ -76,6 +76,7 @@ fn task_to_json(t: &SyncTask) -> Value {
         "pcPath": t.pc_path,
         "status": t.status.code(),
         "openCloud": t.open_cloud,
+        "openMirror": t.open_mirror,
         "filterRule": filter_rule_to_json(&t.filter_rule),
         "selectivePaths": t.selective_paths,
         "totalItems": t.total_items,
@@ -169,6 +170,8 @@ struct CreateTaskPayload {
     nas_path: String,
     pc_path: String,
     open_cloud: bool,
+    #[serde(default)]
+    open_mirror: bool,
     filter_rule: Option<FilterRulePayload>,
     selective_paths: Option<Vec<String>>,
 }
@@ -182,6 +185,8 @@ struct UpdateTaskPayload {
     nas_path: String,
     pc_path: String,
     open_cloud: bool,
+    #[serde(default)]
+    open_mirror: bool,
     filter_rule: Option<FilterRulePayload>,
     selective_paths: Option<Vec<String>>,
 }
@@ -384,6 +389,19 @@ impl SyncController {
         }
     }
 
+    /// Opens the OS native folder picker dialog and returns `{ path: string | null }`.
+    pub fn pick_local_folder_json(&self, initial_path: String) -> String {
+        let opt = if initial_path.trim().is_empty() {
+            None
+        } else {
+            Some(initial_path.as_str())
+        };
+        match self.fs.pick_local_folder(opt) {
+            Ok(path) => ok_json(json!({ "path": path })),
+            Err(e) => err_json(e),
+        }
+    }
+
     /// Creates a new sync task with full domain validation.
     pub fn create_task_json(&self, payload_json: String) -> String {
         let payload: CreateTaskPayload = match serde_json::from_str(&payload_json) {
@@ -401,6 +419,7 @@ impl SyncController {
             nas_path: payload.nas_path,
             pc_path: payload.pc_path,
             open_cloud: payload.open_cloud,
+            open_mirror: payload.open_mirror,
             filter_rule: payload.filter_rule.map(Into::into).unwrap_or_default(),
             selective_paths: payload.selective_paths.unwrap_or_default(),
         };
@@ -427,6 +446,7 @@ impl SyncController {
             nas_path: payload.nas_path,
             pc_path: payload.pc_path,
             open_cloud: payload.open_cloud,
+            open_mirror: payload.open_mirror,
             filter_rule: payload.filter_rule.map(Into::into).unwrap_or_default(),
             selective_paths: payload.selective_paths.unwrap_or_default(),
         };

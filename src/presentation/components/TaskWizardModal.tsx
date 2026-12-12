@@ -1,34 +1,77 @@
-import { Image, Scroll, signal, Text, View } from "nsh";
+import { Image, openUrl, Scroll, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import {
   defaultFilterRule,
-  type LocalDirItemDto,
   type RemoteDirEntryDto,
   type SyncMode,
 } from "../../adapters/syncGateway";
-import { ASSETS, getSyncModeImage } from "../assets";
+import {
+  ASSETS,
+  formatNasDisplayPath,
+  getSyncModeImage,
+} from "../assets";
 import type { SyncStore } from "../state/createSyncStore";
-import { getPalette } from "../theme";
+import { formatSyncModeLabel, getPalette } from "../theme";
 
 export interface TaskWizardModalProps {
   store: SyncStore;
 }
 
-const MODE_CARDS: { mode: SyncMode; title: string; desc: string }[] = [
+const ON_DEMAND_HELP_URL = "https://help.fnnas.com/articles/v1/sync/on-demand-sync";
+
+type SizeUnit = "KB" | "MB" | "GB";
+
+const SIZE_UNITS: readonly SizeUnit[] = ["KB", "MB", "GB"];
+
+function unitMultiplier(unit: SizeUnit): number {
+  if (unit === "KB") return 1024;
+  if (unit === "MB") return 1024 * 1024;
+  return 1024 * 1024 * 1024;
+}
+
+function splitBytesToUnit(bytes: number, fallbackUnit: SizeUnit): { val: string; unit: SizeUnit } {
+  const gb = 1024 * 1024 * 1024;
+  const mb = 1024 * 1024;
+  const kb = 1024;
+  if (bytes >= gb && bytes % gb === 0) {
+    return { val: String(bytes / gb), unit: "GB" };
+  }
+  if (bytes >= mb && bytes % mb === 0) {
+    return { val: String(bytes / mb), unit: "MB" };
+  }
+  if (bytes >= kb) {
+    return { val: String(Math.max(1, Math.round(bytes / kb))), unit: "KB" };
+  }
+  return { val: "10", unit: fallbackUnit };
+}
+
+function nextSizeUnit(cur: SizeUnit): SizeUnit {
+  const idx = SIZE_UNITS.indexOf(cur);
+  return SIZE_UNITS[(idx + 1) % SIZE_UNITS.length];
+}
+
+const MODE_OPTIONS: readonly {
+  mode: SyncMode;
+  title: string;
+  desc: string;
+  mirrorDesc?: string;
+}[] = [
   {
     mode: "twoWay",
     title: "双向同步",
-    desc: "任意一端文件修改时，另外一端将会实时同步修改",
-  },
-  {
-    mode: "uploadOnly",
-    title: "仅上传",
-    desc: "仅计算机数据同步至 NAS。删除电脑端文件时，NAS 端文件将保留",
+    desc: "* 任意一端文件修改时，另外一端将会实时同步修改",
   },
   {
     mode: "downloadOnly",
     title: "仅下载",
-    desc: "仅 NAS 数据同步至计算机。删除 NAS 端文件时，电脑端文件将保留",
+    desc: "* 仅NAS数据同步至计算机。删除NAS端文件时，电脑端文件将保留。",
+    mirrorDesc: "* 仅NAS数据同步至计算机。删除NAS端文件时，电脑端文件将同步删除。",
+  },
+  {
+    mode: "uploadOnly",
+    title: "仅上传",
+    desc: "* 仅设备端数据同步至NAS。删除设备端文件时，NAS端文件将保留。",
+    mirrorDesc: "* 仅设备端数据同步至NAS。删除设备端文件时，NAS端文件将同步删除。",
   },
 ];
 
@@ -36,106 +79,288 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
   const { store } = props;
   const p = () => getPalette(store.darkMode());
   const editing = store.editingTask();
+  const skipDeviceStep = store.wizardSkipDeviceStep() || editing !== null;
   const initialAccounts = store.accounts();
   const defaultRule = editing ? editing.filterRule : defaultFilterRule();
 
-  const step = signal<1 | 2 | 3>(1);
-  const nasAccId = signal<number>(
-    editing ? editing.nasAccId : initialAccounts[0]?.id ?? 0,
-  );
-  const taskName = signal<string>(
-    editing ? editing.name : `同步任务 ${store.tasks().length + 1}`,
-  );
-  const nasPath = signal<string>(editing ? editing.nasPath : "");
-  const pcPath = signal<string>(editing ? editing.pcPath : "");
+  // Wizard step: 1 = 同步设备, 2 = 规则设置, 3 = 同步路径
+  const step = signal<1 | 2 | 3>(skipDeviceStep ? 2 : 1);
+
+  const initialAccId = editing
+    ? editing.nasAccId
+    : store.wizardInitialAccountId() ?? initialAccounts[0]?.id ?? 0;
+  const nasAccId = signal<number>(initialAccId);
+
+  // Step 2: Rule Settings
+  const taskName = signal<string>(editing ? editing.name : "");
   const mode = signal<SyncMode>(editing ? editing.mode : "twoWay");
   const openCloud = signal<boolean>(editing ? editing.openCloud : true);
+  const openMirror = signal<boolean>(editing ? editing.openMirror : false);
+
+  // Step 3: Sync Paths
+  const pcPath = signal<string>(editing ? editing.pcPath : "");
+  const nasPath = signal<string>(editing ? editing.nasPath : "");
+
+  // Committed Filter Rule state (edited via Sub-Modal C)
+  const lowerInit = splitBytesToUnit(defaultRule.sizeLowerBound, "KB");
+  const upperInit = splitBytesToUnit(defaultRule.sizeUpperBound, "GB");
 
   const ignoreDotfiles = signal<boolean>(defaultRule.ignoreDotfiles);
   const enableIgnoreExt = signal<boolean>(defaultRule.enableIgnoreExt);
-  const ignoreExtsText = signal<string>(defaultRule.ignoreExtensions.join(","));
+  const ignoreExtTags = signal<string[]>([...defaultRule.ignoreExtensions]);
   const enableSizeLower = signal<boolean>(defaultRule.enableSizeLower);
-  const sizeLowerKb = signal<string>(
-    String(Math.max(1, Math.round(defaultRule.sizeLowerBound / 1024))),
-  );
+  const sizeLowerVal = signal<string>(lowerInit.val);
+  const sizeLowerUnit = signal<SizeUnit>(lowerInit.unit);
   const enableSizeUpper = signal<boolean>(defaultRule.enableSizeUpper);
-  const sizeUpperMb = signal<string>(
-    String(Math.max(1, Math.round(defaultRule.sizeUpperBound / (1024 * 1024)))),
-  );
-  const selectiveText = signal<string>(
-    editing ? editing.selectivePaths.join(",") : "",
-  );
+  const sizeUpperVal = signal<string>(upperInit.val);
+  const sizeUpperUnit = signal<SizeUnit>(upperInit.unit);
+  const selectiveEnabled = signal<boolean>(true);
+  const selectivePaths = signal<string[]>(editing ? [...editing.selectivePaths] : []);
 
+  // Sub-Modal A: NAS Folder Picker (`选择文件夹`)
+  const nasPickerOpen = signal<boolean>(false);
   const remoteTab = signal<"mine" | "team">("mine");
   const remoteBrowsePath = signal<string>("");
   const remoteEntries = signal<RemoteDirEntryDto[]>([]);
+  const remoteLoading = signal<boolean>(false);
+  const pendingNasSelection = signal<string>("");
+
+  // Sub-Modal B: New NAS Folder (`新建目录`)
+  const newFolderModalOpen = signal<boolean>(false);
   const newFolderName = signal<string>("");
 
-  const localBrowsePath = signal<string>("");
-  const localEntries = signal<LocalDirItemDto[]>(store.listLocalDirs(""));
+  // Sub-Modal C: Filter Rules (`过滤规则`)
+  const filterModalOpen = signal<boolean>(false);
+  const filterTab = signal<"rules" | "selective">("rules");
+  const draftIgnoreDotfiles = signal<boolean>(ignoreDotfiles());
+  const draftEnableIgnoreExt = signal<boolean>(enableIgnoreExt());
+  const draftIgnoreExtTags = signal<string[]>([...ignoreExtTags()]);
+  const draftExtInput = signal<string>("");
+  const draftEnableSizeLower = signal<boolean>(enableSizeLower());
+  const draftSizeLowerVal = signal<string>(sizeLowerVal());
+  const draftSizeLowerUnit = signal<SizeUnit>(sizeLowerUnit());
+  const draftEnableSizeUpper = signal<boolean>(enableSizeUpper());
+  const draftSizeUpperVal = signal<string>(sizeUpperVal());
+  const draftSizeUpperUnit = signal<SizeUnit>(sizeUpperUnit());
+  const draftSelectiveEnabled = signal<boolean>(selectiveEnabled());
 
-  const loadRemote = (path: string, isTeam: boolean) => {
+  const currentAccount = () =>
+    store.accounts().find((a) => a.id === nasAccId()) ?? store.accounts()[0] ?? null;
+
+  const currentModeDesc = () => {
+    const spec = MODE_OPTIONS.find((m) => m.mode === mode()) ?? MODE_OPTIONS[0];
+    if (spec.mode !== "twoWay" && openMirror() && spec.mirrorDesc) {
+      return spec.mirrorDesc;
+    }
+    return spec.desc;
+  };
+
+  const loadRemoteDirs = (path: string, isTeam: boolean) => {
     const accId = nasAccId();
     if (!accId) return;
+    remoteLoading.set(true);
     remoteBrowsePath.set(path);
-    remoteEntries.set(store.listRemoteDirs(accId, path, isTeam));
+    const list = store.listRemoteDirs(accId, path, isTeam);
+    remoteEntries.set(list);
+    remoteLoading.set(false);
   };
 
-  const loadLocal = (path: string) => {
-    localBrowsePath.set(path);
-    localEntries.set(store.listLocalDirs(path));
+  const openNasPickerModal = () => {
+    remoteTab.set("mine");
+    pendingNasSelection.set(nasPath());
+    nasPickerOpen.set(true);
+    loadRemoteDirs("", false);
   };
 
-  if (nasAccId() > 0) {
-    remoteEntries.set(store.listRemoteDirs(nasAccId(), "", false));
-  }
+  const handlePickPcFolder = () => {
+    const picked = store.pickLocalFolder(pcPath());
+    if (picked) {
+      pcPath.set(picked);
+    }
+  };
+
+  const openNewFolderModal = () => {
+    newFolderName.set("");
+    newFolderModalOpen.set(true);
+  };
+
+  const computeNewFolderTargetDir = () => {
+    const curBrowse = remoteBrowsePath().trim();
+    if (curBrowse) return curBrowse;
+    const entries = remoteEntries();
+    if (entries.length > 0) {
+      const sample = entries[0].path;
+      const idx = sample.lastIndexOf("/");
+      if (idx > 0) return sample.slice(0, idx);
+    }
+    const acc = currentAccount();
+    const uid = acc ? acc.uid : 1000;
+    return remoteTab() === "team" ? "vol1/@team" : `vol1/${uid}`;
+  };
+
+  const handleConfirmNewFolder = () => {
+    const folder = newFolderName().trim();
+    if (!folder) {
+      store.showToast("error", "请输入文件夹名称");
+      return;
+    }
+    const baseDir = computeNewFolderTargetDir();
+    const fullPath = `${baseDir.replace(/\/+$/, "")}/${folder}`;
+    const ok = store.createRemoteDir(nasAccId(), fullPath);
+    if (ok) {
+      newFolderModalOpen.set(false);
+      newFolderName.set("");
+      loadRemoteDirs(remoteBrowsePath(), remoteTab() === "team");
+      pendingNasSelection.set(fullPath);
+    }
+  };
+
+  const openFilterModal = () => {
+    draftIgnoreDotfiles.set(ignoreDotfiles());
+    draftEnableIgnoreExt.set(enableIgnoreExt());
+    draftIgnoreExtTags.set([...ignoreExtTags()]);
+    draftExtInput.set("");
+    draftEnableSizeLower.set(enableSizeLower());
+    draftSizeLowerVal.set(sizeLowerVal());
+    draftSizeLowerUnit.set(sizeLowerUnit());
+    draftEnableSizeUpper.set(enableSizeUpper());
+    draftSizeUpperVal.set(sizeUpperVal());
+    draftSizeUpperUnit.set(sizeUpperUnit());
+    draftSelectiveEnabled.set(selectiveEnabled());
+    filterTab.set("rules");
+    filterModalOpen.set(true);
+  };
+
+  const commitDraftExtInput = (raw: string) => {
+    const parts = raw
+      .split(",")
+      .map((s) => s.trim().toLowerCase().replace(/^\.+/, ""))
+      .filter((s) => s.length > 0 && s !== "tmp" && s !== "temp");
+    if (parts.length === 0) return;
+    const next = [...draftIgnoreExtTags()];
+    for (const part of parts) {
+      if (!next.includes(part)) next.push(part);
+    }
+    draftIgnoreExtTags.set(next);
+    draftExtInput.set("");
+  };
+
+  const handleConfirmFilterModal = () => {
+    if (draftExtInput().trim().length > 0) {
+      commitDraftExtInput(draftExtInput());
+    }
+    ignoreDotfiles.set(draftIgnoreDotfiles());
+    enableIgnoreExt.set(draftEnableIgnoreExt());
+    ignoreExtTags.set([...draftIgnoreExtTags()]);
+    enableSizeLower.set(draftEnableSizeLower());
+    sizeLowerVal.set(draftSizeLowerVal());
+    sizeLowerUnit.set(draftSizeLowerUnit());
+    enableSizeUpper.set(draftEnableSizeUpper());
+    sizeUpperVal.set(draftSizeUpperVal());
+    sizeUpperUnit.set(draftSizeUpperUnit());
+    selectiveEnabled.set(draftSelectiveEnabled());
+    filterModalOpen.set(false);
+  };
+
+  const handleStep2Next = () => {
+    const trimmed = taskName().trim();
+    if (!trimmed) {
+      store.showToast("error", "请输入任务名称");
+      return;
+    }
+    if (trimmed.length > 32) {
+      store.showToast("error", "任务名称不能超过 32 个字符");
+      return;
+    }
+    step.set(3);
+  };
+
+  const canCreateTask = () =>
+    taskName().trim().length > 0 &&
+    pcPath().trim().length > 0 &&
+    nasPath().trim().length > 0 &&
+    nasAccId() > 0;
 
   const handleSubmit = () => {
-    const exts = ignoreExtsText()
-      .split(",")
-      .map((s) => s.trim().replace(/^\./, ""))
-      .filter((s) => s.length > 0);
-    const lowerKb = Math.max(1, Number.parseInt(sizeLowerKb(), 10) || 10);
-    const upperMb = Math.max(1, Number.parseInt(sizeUpperMb(), 10) || 10240);
-    const selective = selectiveText()
-      .split(",")
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
-
+    if (!canCreateTask()) {
+      store.showToast("error", "请选择电脑文件路径与 NAS 文件路径");
+      return;
+    }
+    const lowerNum = Math.max(1, Number.parseInt(sizeLowerVal(), 10) || 10);
+    const upperNum = Math.max(1, Number.parseInt(sizeUpperVal(), 10) || 10);
     const filterRule = {
       ignoreDotfiles: ignoreDotfiles(),
       enableIgnoreExt: enableIgnoreExt(),
-      ignoreExtensions: exts,
+      ignoreExtensions: ignoreExtTags(),
       enableSizeLower: enableSizeLower(),
-      sizeLowerBound: lowerKb * 1024,
+      sizeLowerBound: lowerNum * unitMultiplier(sizeLowerUnit()),
       enableSizeUpper: enableSizeUpper(),
-      sizeUpperBound: upperMb * 1024 * 1024,
+      sizeUpperBound: upperNum * unitMultiplier(sizeUpperUnit()),
     };
+
+    const effectiveOpenCloud = mode() === "twoWay" ? openCloud() : false;
+    const effectiveOpenMirror = mode() === "twoWay" ? false : openMirror();
 
     if (editing) {
       store.updateTask({
         taskId: editing.id,
-        name: taskName(),
+        name: taskName().trim(),
         mode: mode(),
-        nasPath: nasPath(),
-        pcPath: pcPath(),
-        openCloud: openCloud(),
+        nasPath: nasPath().trim(),
+        pcPath: pcPath().trim(),
+        openCloud: effectiveOpenCloud,
+        openMirror: effectiveOpenMirror,
         filterRule,
-        selectivePaths: selective,
+        selectivePaths: selectivePaths(),
       });
     } else {
       store.createTask({
         nasAccId: nasAccId(),
-        name: taskName(),
+        name: taskName().trim(),
         mode: mode(),
-        nasPath: nasPath(),
-        pcPath: pcPath(),
-        openCloud: openCloud(),
+        nasPath: nasPath().trim(),
+        pcPath: pcPath().trim(),
+        openCloud: effectiveOpenCloud,
+        openMirror: effectiveOpenMirror,
         filterRule,
-        selectivePaths: selective,
+        selectivePaths: selectivePaths(),
       });
     }
   };
+
+  const renderStepPill = (num: 1 | 2 | 3, label: string) => (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View
+        style={{
+          width: 22,
+          height: 22,
+          borderRadius: 11,
+          backgroundColor: step() === num ? p().primary : p().surfaceAlt,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Text
+          style={{
+            fontSize: 12,
+            fontWeight: "700",
+            color: step() === num ? "#FFFFFF" : p().textMuted,
+          }}
+        >
+          {String(num)}
+        </Text>
+      </View>
+      <Text
+        style={{
+          fontSize: 13,
+          fontWeight: step() === num ? "700" : "500",
+          color: step() === num ? p().textPrimary : p().textMuted,
+        }}
+      >
+        {label}
+      </Text>
+    </View>
+  );
 
   return (
     <View
@@ -152,843 +377,1676 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
         padding: 18,
       }}
     >
+      {/* Main Task Wizard Card (matches Screenshots 100819 / 094651 / 095526) */}
       <View
         style={{
-          width: 720,
-          maxHeight: 610,
+          width: 680,
+          height: 510,
           backgroundColor: p().surface,
-          borderRadius: 12,
+          borderRadius: 10,
           borderWidth: 1,
-          borderColor: p().border,
-          padding: 20,
-          gap: 14,
+          borderColor: p().borderStrong,
+          overflow: "hidden",
+          flexDirection: "column",
         }}
       >
-        {/* Header + Stepper */}
+        {/* Top Centered Title Header */}
         <View
           style={{
+            height: 48,
+            paddingHorizontal: 16,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "space-between",
           }}
         >
+          <View style={{ width: 28 }} />
           <Text
             style={{
-              fontSize: 17,
+              fontSize: 15,
               fontWeight: "700",
               color: p().textPrimary,
             }}
           >
-            {editing ? "编辑同步任务" : "创建同步任务"}
+            {editing ? "任务设置" : "创建同步任务"}
           </Text>
-          <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-            {[
-              { id: 1 as const, label: "1. 同步路径" },
-              { id: 2 as const, label: "2. 同步模式" },
-              { id: 3 as const, label: "3. 过滤规则" },
-            ].map((s) => (
-              <View
-                onPress={() => step.set(s.id)}
-                style={{
-                  paddingHorizontal: 10,
-                  paddingVertical: 5,
-                  borderRadius: 999,
-                  backgroundColor:
-                    step() === s.id ? p().primarySoft : p().surfaceAlt,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 11,
-                    fontWeight: "600",
-                    color: step() === s.id ? p().primary : p().textMuted,
-                  }}
-                >
-                  {s.label}
-                </Text>
-              </View>
-            ))}
+          <View
+            testID="close-task-wizard"
+            onPress={() => store.closeTaskWizard()}
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: 6,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text style={{ fontSize: 16, color: p().textSecondary }}>×</Text>
           </View>
         </View>
 
-        <Scroll style={{ maxHeight: 455 }}>
-          {step() === 1 ? (
-            <View style={{ gap: 12 }}>
-              {/* Task Name & Account Selector */}
-              <View style={{ flexDirection: "row", gap: 12 }}>
-                <View style={{ flex: 1, gap: 5 }}>
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "600",
-                      color: p().textSecondary,
-                    }}
-                  >
-                    任务名称（最多 32 字符）
-                  </Text>
-                  <Input
-                    testID="input-task-name"
-                    value={taskName()}
-                    placeholder="请输入任务名称"
-                    onChange={(e) => taskName.set(e.value)}
-                  />
-                </View>
-                <View style={{ flex: 1, gap: 5 }}>
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "600",
-                      color: p().textSecondary,
-                    }}
-                  >
-                    同步设备
-                  </Text>
-                  <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-                    {store.accounts().map((acc) => (
-                      <View
-                        onPress={() => {
-                          nasAccId.set(acc.id);
-                          loadRemote("", remoteTab() === "team");
-                        }}
-                        style={{
-                          paddingHorizontal: 10,
-                          paddingVertical: 8,
-                          borderRadius: 8,
-                          borderWidth: 1,
-                          borderColor:
-                            nasAccId() === acc.id ? p().primary : p().border,
-                          backgroundColor:
-                            nasAccId() === acc.id
-                              ? p().primarySoft
-                              : p().surfaceAlt,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: 12,
-                            fontWeight: "600",
-                            color:
-                              nasAccId() === acc.id
-                                ? p().primary
-                                : p().textPrimary,
-                          }}
-                        >
-                          {`${acc.nasName} (${acc.username})`}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-              </View>
+        {/* 3-Step Indicator Bar: ① 同步设备  >  ② 规则设置  >  ③ 同步路径 */}
+        <View
+          testID="wizard-stepper"
+          style={{
+            height: 44,
+            marginHorizontal: 20,
+            borderBottomWidth: 1,
+            borderBottomColor: p().border,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-evenly",
+          }}
+        >
+          {renderStepPill(1, "同步设备")}
+          <Text style={{ fontSize: 12, color: p().textMuted }}>{">"}</Text>
+          {renderStepPill(2, "规则设置")}
+          <Text style={{ fontSize: 12, color: p().textMuted }}>{">"}</Text>
+          {renderStepPill(3, "同步路径")}
+        </View>
 
-              {/* Dual Path Inputs */}
-              <View style={{ flexDirection: "row", gap: 12 }}>
-                <View style={{ flex: 1, gap: 5 }}>
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "600",
-                      color: p().textSecondary,
-                    }}
-                  >
-                    NAS 文件路径
-                  </Text>
-                  <Input
-                    testID="input-nas-path"
-                    value={nasPath()}
-                    placeholder="选择或输入 NAS 路径（如 vol1/1000/文档）"
-                    onChange={(e) => nasPath.set(e.value)}
-                  />
-                </View>
-                <View style={{ flex: 1, gap: 5 }}>
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "600",
-                      color: p().textSecondary,
-                    }}
-                  >
-                    电脑文件路径（不能为盘符根目录）
-                  </Text>
-                  <Input
-                    testID="input-pc-path"
-                    value={pcPath()}
-                    placeholder="如 C:\Users\demo\MiluSync"
-                    onChange={(e) => pcPath.set(e.value)}
-                  />
-                </View>
-              </View>
-
-              {/* Dual Directory Browsers */}
-              <View style={{ flexDirection: "row", gap: 12 }}>
-                {/* Remote NAS Folder Browser */}
-                <View
-                  style={{
-                    flex: 1,
-                    borderRadius: 10,
-                    borderWidth: 1,
-                    borderColor: p().border,
-                    backgroundColor: p().surfaceAlt,
-                    padding: 10,
-                    gap: 8,
-                  }}
-                >
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
-                  >
-                    <View style={{ flexDirection: "row", gap: 6 }}>
-                      <View
-                        onPress={() => {
-                          remoteTab.set("mine");
-                          loadRemote("", false);
-                        }}
-                        style={{
-                          paddingHorizontal: 8,
-                          paddingVertical: 4,
-                          borderRadius: 6,
-                          backgroundColor:
-                            remoteTab() === "mine" ? p().primarySoft : p().surface,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: 11,
-                            fontWeight: "600",
-                            color:
-                              remoteTab() === "mine"
-                                ? p().primary
-                                : p().textSecondary,
-                          }}
-                        >
-                          我的文件
-                        </Text>
-                      </View>
-                      <View
-                        onPress={() => {
-                          remoteTab.set("team");
-                          loadRemote("", true);
-                        }}
-                        style={{
-                          paddingHorizontal: 8,
-                          paddingVertical: 4,
-                          borderRadius: 6,
-                          backgroundColor:
-                            remoteTab() === "team" ? p().primarySoft : p().surface,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: 11,
-                            fontWeight: "600",
-                            color:
-                              remoteTab() === "team"
-                                ? p().primary
-                                : p().textSecondary,
-                          }}
-                        >
-                          团队文件
-                        </Text>
-                      </View>
-                    </View>
-                    {remoteBrowsePath() ? (
-                      <View
-                        onPress={() => loadRemote("", remoteTab() === "team")}
-                        style={{ paddingHorizontal: 6, paddingVertical: 3 }}
-                      >
-                        <Text style={{ fontSize: 11, color: p().primary }}>
-                          返回根目录
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  <View style={{ gap: 4 }}>
-                    {remoteEntries()
-                      .filter((e) => e.isDir)
-                      .slice(0, 8)
-                      .map((entry) => (
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            paddingHorizontal: 8,
-                            paddingVertical: 6,
-                            borderRadius: 6,
-                            backgroundColor:
-                              nasPath() === entry.path
-                                ? p().primarySoft
-                                : p().surface,
-                          }}
-                        >
-                          <View
-                            onPress={() => nasPath.set(entry.path)}
-                            style={{
-                              flex: 1,
-                              flexDirection: "row",
-                              alignItems: "center",
-                              gap: 6,
-                            }}
-                          >
-                            <Image
-                              src={
-                                entry.isTeam
-                                  ? ASSETS.files.teamFolderIcon
-                                  : ASSETS.files.userFolderIcon
-                              }
-                              style={{ width: 16, height: 16 }}
-                            />
-                            <Text
-                              style={{
-                                fontSize: 12,
-                                color: p().textPrimary,
-                                numberOfLines: 1,
-                              }}
-                            >
-                              {entry.name}
-                            </Text>
-                          </View>
-                          <View
-                            onPress={() => loadRemote(entry.path, entry.isTeam)}
-                            style={{ paddingHorizontal: 6, paddingVertical: 2 }}
-                          >
-                            <Text style={{ fontSize: 11, color: p().primary }}>
-                              进入 ›
-                            </Text>
-                          </View>
-                        </View>
-                      ))}
-                    {remoteEntries().filter((e) => e.isDir).length === 0 ? (
-                      <Text
-                        style={{ fontSize: 11, color: p().textMuted, padding: 6 }}
-                      >
-                        当前目录下暂无子文件夹
-                      </Text>
-                    ) : null}
-                  </View>
-
-                  {/* Inline Create Remote Folder */}
-                  <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-                    <View style={{ flex: 1 }}>
-                      <Input
-                        value={newFolderName()}
-                        placeholder="新建 NAS 目录名"
-                        onChange={(e) => newFolderName.set(e.value)}
-                      />
-                    </View>
-                    <View
-                      onPress={() => {
-                        const name = newFolderName().trim();
-                        const base =
-                          remoteBrowsePath() ||
-                          nasPath() ||
-                          `vol1/${store.accounts().find((a) => a.id === nasAccId())?.uid ?? 1000}`;
-                        if (!name) return;
-                        const full = `${base.replace(/\/$/, "")}/${name}`;
-                        if (store.createRemoteDir(nasAccId(), full)) {
-                          newFolderName.set("");
-                          nasPath.set(full);
-                          loadRemote(remoteBrowsePath(), remoteTab() === "team");
-                        }
-                      }}
-                      style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 8,
-                        borderRadius: 6,
-                        backgroundColor: p().primarySoft,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 11,
-                          fontWeight: "600",
-                          color: p().primary,
-                        }}
-                      >
-                        新建目录
-                      </Text>
-                    </View>
-                  </View>
-                </View>
-
-                {/* Local PC Folder Browser */}
-                <View
-                  style={{
-                    flex: 1,
-                    borderRadius: 10,
-                    borderWidth: 1,
-                    borderColor: p().border,
-                    backgroundColor: p().surfaceAlt,
-                    padding: 10,
-                    gap: 8,
-                  }}
-                >
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: "600",
-                        color: p().textPrimary,
-                      }}
-                    >
-                      本地电脑文件夹
-                    </Text>
-                    {localBrowsePath() ? (
-                      <View onPress={() => loadLocal("")}>
-                        <Text style={{ fontSize: 11, color: p().primary }}>
-                          常用位置
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  <View style={{ gap: 4 }}>
-                    {localEntries()
-                      .slice(0, 8)
-                      .map((item) => (
-                        <View
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            paddingHorizontal: 8,
-                            paddingVertical: 6,
-                            borderRadius: 6,
-                            backgroundColor:
-                              pcPath() === item.path
-                                ? p().primarySoft
-                                : p().surface,
-                          }}
-                        >
-                          <View
-                            onPress={() => pcPath.set(item.path)}
-                            style={{
-                              flex: 1,
-                              flexDirection: "row",
-                              alignItems: "center",
-                              gap: 6,
-                            }}
-                          >
-                            <Image
-                              src={ASSETS.files.folderIcon}
-                              style={{ width: 16, height: 16 }}
-                            />
-                            <Text
-                              style={{
-                                fontSize: 12,
-                                color: p().textPrimary,
-                                numberOfLines: 1,
-                              }}
-                            >
-                              {item.name}
-                            </Text>
-                          </View>
-                          <View
-                            onPress={() => loadLocal(item.path)}
-                            style={{ paddingHorizontal: 6, paddingVertical: 2 }}
-                          >
-                            <Text style={{ fontSize: 11, color: p().primary }}>
-                              打开 ›
-                            </Text>
-                          </View>
-                        </View>
-                      ))}
-                  </View>
-                </View>
-              </View>
-            </View>
-          ) : step() === 2 ? (
-            <View style={{ gap: 14 }}>
+        {/* STEP 1: 同步设备 (Screenshot 100819.png) */}
+        {step() === 1 ? (
+          <View style={{ flex: 1, paddingHorizontal: 22, paddingTop: 20, paddingBottom: 18, justifyContent: "space-between" }}>
+            <View style={{ flex: 1, gap: 14 }}>
               <Text
                 style={{
-                  fontSize: 13,
-                  fontWeight: "600",
+                  fontSize: 14,
+                  fontWeight: "700",
                   color: p().textPrimary,
                 }}
               >
-                选择同步方向
+                已连接 NAS
               </Text>
-              <View style={{ flexDirection: "row", gap: 12 }}>
-                {MODE_CARDS.map((card) => (
-                  <View
-                    testID={`mode-card-${card.mode}`}
-                    onPress={() => mode.set(card.mode)}
-                    style={{
-                      flex: 1,
-                      padding: 14,
-                      borderRadius: 12,
-                      borderWidth: mode() === card.mode ? 2 : 1,
-                      borderColor:
-                        mode() === card.mode ? p().primary : p().border,
-                      backgroundColor:
-                        mode() === card.mode ? p().primarySoft : p().surfaceAlt,
-                      alignItems: "center",
-                      gap: 10,
-                    }}
-                  >
-                    <Image
-                      src={getSyncModeImage(card.mode, store.darkMode())}
-                      style={{ width: 150, height: 105 }}
-                    />
-                    <Text
-                      style={{
-                        fontSize: 14,
-                        fontWeight: "700",
-                        color:
-                          mode() === card.mode ? p().primary : p().textPrimary,
-                      }}
-                    >
-                      {card.title}
-                    </Text>
-                    <Text
-                      style={{
-                        fontSize: 11,
-                        color: p().textSecondary,
-                        textAlign: "center",
-                      }}
-                    >
-                      {card.desc}
-                    </Text>
-                  </View>
-                ))}
-              </View>
+              <Scroll style={{ flex: 1 }}>
+                <View style={{ gap: 10 }}>
+                  {store.accounts().map((acc) => {
+                    const selected = () => nasAccId() === acc.id;
+                    const initial = (acc.username || acc.nasName || "N").slice(0, 1).toLowerCase();
+                    return (
+                      <View
+                        onPress={() => nasAccId.set(acc.id)}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 12,
+                          paddingHorizontal: 10,
+                          paddingVertical: 10,
+                          borderRadius: 8,
+                          backgroundColor: selected() ? p().surfaceAlt : "transparent",
+                        }}
+                      >
+                        {/* Radio Circle */}
+                        <View
+                          style={{
+                            width: 16,
+                            height: 16,
+                            borderRadius: 8,
+                            borderWidth: selected() ? 5 : 1.5,
+                            borderColor: selected() ? p().primary : p().borderStrong,
+                            backgroundColor: selected() ? "#FFFFFF" : "transparent",
+                          }}
+                        />
+                        {/* Teal Initial Avatar */}
+                        <View
+                          style={{
+                            width: 34,
+                            height: 34,
+                            borderRadius: 17,
+                            backgroundColor: "#6B908C",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <Text style={{ fontSize: 14, fontWeight: "700", color: "#FFFFFF" }}>
+                            {initial}
+                          </Text>
+                        </View>
+                        {/* Account Username & Endpoint */}
+                        <View style={{ flex: 1, gap: 2 }}>
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              fontWeight: "600",
+                              color: p().textPrimary,
+                            }}
+                          >
+                            {acc.username}
+                          </Text>
+                          <Text style={{ fontSize: 12, color: p().textMuted }}>
+                            {`${acc.host}:${acc.port}`}
+                          </Text>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              </Scroll>
+            </View>
 
-              {/* On-demand Cloud Sync Toggle */}
+            {/* Step 1 Footer */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingTop: 12,
+              }}
+            >
               <View
-                onPress={() => openCloud.set(!openCloud())}
+                testID="wizard-add-nas-btn"
+                onPress={() => {
+                  store.closeTaskWizard();
+                  store.openConnectModal();
+                }}
                 style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: 14,
-                  borderRadius: 10,
-                  backgroundColor: p().surfaceAlt,
+                  paddingHorizontal: 16,
+                  height: 36,
+                  borderRadius: 6,
                   borderWidth: 1,
-                  borderColor: p().border,
+                  borderColor: p().borderStrong,
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}
               >
-                <View style={{ gap: 3 }}>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: p().primary }}>
+                  连接 NAS 设备
+                </Text>
+              </View>
+
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View
+                  onPress={() => store.closeTaskWizard()}
+                  style={{
+                    minWidth: 84,
+                    height: 36,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: p().borderStrong,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>取消</Text>
+                </View>
+                <View
+                  testID="wizard-step1-next"
+                  onPress={() => {
+                    if (nasAccId() > 0) step.set(2);
+                  }}
+                  style={{
+                    minWidth: 84,
+                    height: 36,
+                    borderRadius: 6,
+                    backgroundColor: nasAccId() > 0 ? p().primary : p().surfaceAlt,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
                   <Text
                     style={{
                       fontSize: 13,
                       fontWeight: "600",
-                      color: p().textPrimary,
+                      color: nasAccId() > 0 ? "#FFFFFF" : p().textMuted,
                     }}
                   >
-                    按需同步（释放电脑磁盘空间）
-                  </Text>
-                  <Text style={{ fontSize: 11, color: p().textMuted }}>
-                    开启后仅下载文件元数据占位，访问时按需拉取完整文件内容
-                  </Text>
-                </View>
-                <View
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 5,
-                    borderRadius: 999,
-                    backgroundColor: openCloud() ? p().primary : p().borderStrong,
-                  }}
-                >
-                  <Text
-                    style={{ fontSize: 11, fontWeight: "600", color: "#FFFFFF" }}
-                  >
-                    {openCloud() ? "已开启" : "已关闭"}
+                    下一步
                   </Text>
                 </View>
               </View>
             </View>
-          ) : (
-            <View style={{ gap: 12 }}>
-              {/* Dotfiles */}
-              <View
-                onPress={() => ignoreDotfiles.set(!ignoreDotfiles())}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: 12,
-                  borderRadius: 10,
-                  backgroundColor: p().surfaceAlt,
-                  borderWidth: 1,
-                  borderColor: p().border,
-                }}
-              >
-                <View style={{ gap: 2 }}>
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      fontWeight: "600",
-                      color: p().textPrimary,
-                    }}
-                  >
-                    排除隐藏文件
-                  </Text>
-                  <Text style={{ fontSize: 11, color: p().textMuted }}>
-                    排除前缀带 “.” 的隐藏文件和文件夹（如 .DS_Store、.git）
-                  </Text>
-                </View>
+          </View>
+        ) : null}
+
+        {/* STEP 2: 规则设置 (Screenshots 094651 / 095059 / 095107) */}
+        {step() === 2 ? (
+          <View
+            testID="wizard-step-rules"
+            style={{
+              flex: 1,
+              paddingHorizontal: 22,
+              paddingTop: 20,
+              paddingBottom: 18,
+              justifyContent: "space-between",
+            }}
+          >
+            <View style={{ gap: 18 }}>
+              {/* Row 1: 同步任务名称 + 0 / 32 counter */}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
                 <Text
                   style={{
-                    fontSize: 12,
-                    fontWeight: "700",
-                    color: ignoreDotfiles() ? p().primary : p().textMuted,
-                  }}
-                >
-                  {ignoreDotfiles() ? "已启用" : "未启用"}
-                </Text>
-              </View>
-
-              {/* Extensions */}
-              <View
-                style={{
-                  padding: 12,
-                  borderRadius: 10,
-                  backgroundColor: p().surfaceAlt,
-                  borderWidth: 1,
-                  borderColor: p().border,
-                  gap: 8,
-                }}
-              >
-                <View
-                  onPress={() => enableIgnoreExt.set(!enableIgnoreExt())}
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      fontWeight: "600",
-                      color: p().textPrimary,
-                    }}
-                  >
-                    排除文件类型
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "700",
-                      color: enableIgnoreExt() ? p().primary : p().textMuted,
-                    }}
-                  >
-                    {enableIgnoreExt() ? "已启用" : "未启用"}
-                  </Text>
-                </View>
-                <Input
-                  value={ignoreExtsText()}
-                  placeholder="多个扩展名用英文逗号分隔，如 lnk,pst,swp"
-                  onChange={(e) => ignoreExtsText.set(e.value)}
-                />
-                <Text style={{ fontSize: 11, color: p().textMuted }}>
-                  提示：tmp 和 temp 临时文件会始终由系统自动过滤。
-                </Text>
-              </View>
-
-              {/* File Size Bounds */}
-              <View style={{ flexDirection: "row", gap: 12 }}>
-                <View
-                  style={{
-                    flex: 1,
-                    padding: 12,
-                    borderRadius: 10,
-                    backgroundColor: p().surfaceAlt,
-                    borderWidth: 1,
-                    borderColor: p().border,
-                    gap: 8,
-                  }}
-                >
-                  <View
-                    onPress={() => enableSizeLower.set(!enableSizeLower())}
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: "600",
-                        color: p().textPrimary,
-                      }}
-                    >
-                      排除小于 (KB)
-                    </Text>
-                    <Text
-                      style={{
-                        fontSize: 11,
-                        fontWeight: "700",
-                        color: enableSizeLower() ? p().primary : p().textMuted,
-                      }}
-                    >
-                      {enableSizeLower() ? "启用" : "关闭"}
-                    </Text>
-                  </View>
-                  <Input
-                    value={sizeLowerKb()}
-                    placeholder="10"
-                    onChange={(e) => sizeLowerKb.set(e.value)}
-                  />
-                </View>
-
-                <View
-                  style={{
-                    flex: 1,
-                    padding: 12,
-                    borderRadius: 10,
-                    backgroundColor: p().surfaceAlt,
-                    borderWidth: 1,
-                    borderColor: p().border,
-                    gap: 8,
-                  }}
-                >
-                  <View
-                    onPress={() => enableSizeUpper.set(!enableSizeUpper())}
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: "600",
-                        color: p().textPrimary,
-                      }}
-                    >
-                      排除大于 (MB，上限 &lt; 100GB)
-                    </Text>
-                    <Text
-                      style={{
-                        fontSize: 11,
-                        fontWeight: "700",
-                        color: enableSizeUpper() ? p().primary : p().textMuted,
-                      }}
-                    >
-                      {enableSizeUpper() ? "启用" : "关闭"}
-                    </Text>
-                  </View>
-                  <Input
-                    value={sizeUpperMb()}
-                    placeholder="10240"
-                    onChange={(e) => sizeUpperMb.set(e.value)}
-                  />
-                </View>
-              </View>
-
-              {/* Selective Sync */}
-              <View
-                style={{
-                  padding: 12,
-                  borderRadius: 10,
-                  backgroundColor: p().surfaceAlt,
-                  borderWidth: 1,
-                  borderColor: p().border,
-                  gap: 6,
-                }}
-              >
-                <Text
-                  style={{
+                    width: 72,
                     fontSize: 13,
                     fontWeight: "600",
                     color: p().textPrimary,
                   }}
                 >
-                  选择性同步子目录（留空则同步全部子目录）
+                  同步任务
                 </Text>
-                <Input
-                  value={selectiveText()}
-                  placeholder="用逗号分隔需要同步的相对路径，例如：文档,照片/2026"
-                  onChange={(e) => selectiveText.set(e.value)}
-                />
+                <View
+                  style={{
+                    flex: 1,
+                    height: 38,
+                    paddingHorizontal: 12,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: p().borderStrong,
+                    backgroundColor: p().surfaceAlt,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                  }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      testID="wizard-task-name-input"
+                      value={taskName()}
+                      placeholder="请输入任务名称"
+                      onChange={(e) => taskName.set(e.value.slice(0, 32))}
+                      style={{ fontSize: 13, color: p().textPrimary }}
+                    />
+                  </View>
+                  <Text
+                    testID="wizard-task-name-counter"
+                    style={{ fontSize: 12, color: p().textMuted }}
+                  >
+                    {`${taskName().length} / 32`}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Row 2: 同步模式 (3 cards: 双向同步 / 仅下载 / 仅上传) */}
+              <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 14 }}>
+                <Text
+                  style={{
+                    width: 72,
+                    fontSize: 13,
+                    fontWeight: "600",
+                    color: p().textPrimary,
+                    paddingTop: 6,
+                  }}
+                >
+                  同步模式
+                </Text>
+                <View style={{ flex: 1, gap: 12 }}>
+                  <View style={{ flexDirection: "row", gap: 12 }}>
+                    {MODE_OPTIONS.map((opt) => {
+                      const active = () => mode() === opt.mode;
+                      return (
+                        <View
+                          testID={`wizard-mode-${opt.mode}`}
+                          onPress={() => mode.set(opt.mode)}
+                          style={{
+                            flex: 1,
+                            height: 158,
+                            borderRadius: 8,
+                            borderWidth: 1,
+                            borderColor: active() ? p().primary : p().border,
+                            backgroundColor: p().surface,
+                            padding: 12,
+                            justifyContent: "space-between",
+                          }}
+                        >
+                          {/* Card Header: Title + Radio Circle */}
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 14,
+                                fontWeight: "700",
+                                color: p().textPrimary,
+                              }}
+                            >
+                              {opt.title}
+                            </Text>
+                            <View
+                              style={{
+                                width: 16,
+                                height: 16,
+                                borderRadius: 8,
+                                borderWidth: active() ? 5 : 1.5,
+                                borderColor: active() ? p().primary : p().borderStrong,
+                                backgroundColor: active() ? "#FFFFFF" : "transparent",
+                              }}
+                            />
+                          </View>
+
+                          {/* Centered Mode Artwork */}
+                          <View style={{ alignItems: "center", justifyContent: "center", paddingBottom: 4 }}>
+                            <Image
+                              src={getSyncModeImage(opt.mode, store.darkMode(), active())}
+                              style={{ width: 108, height: 78 }}
+                            />
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+
+                  {/* Mode Explanation Note */}
+                  <Text
+                    testID="wizard-mode-desc"
+                    style={{ fontSize: 12, color: p().textMuted }}
+                  >
+                    {currentModeDesc()}
+                  </Text>
+
+                  {/* Divider */}
+                  <View style={{ height: 1, backgroundColor: p().border }} />
+
+                  {/* Conditional Option: 双向同步 -> 按需同步 + 更多说明; 仅下载/仅上传 -> 镜像同步 */}
+                  {mode() === "twoWay" ? (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                      <View
+                        testID="wizard-open-cloud-checkbox"
+                        onPress={() => openCloud.set(!openCloud())}
+                        style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+                      >
+                        <View
+                          style={{
+                            width: 16,
+                            height: 16,
+                            borderRadius: 4,
+                            borderWidth: 1,
+                            borderColor: openCloud() ? p().primary : p().borderStrong,
+                            backgroundColor: openCloud() ? p().primary : "transparent",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
+                            {openCloud() ? "✓" : ""}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                          按需同步
+                        </Text>
+                      </View>
+
+                      <View
+                        testID="wizard-on-demand-help-btn"
+                        onPress={() => {
+                          void openUrl(ON_DEMAND_HELP_URL).catch(() => {
+                            store.showToast("info", `请在浏览器打开：${ON_DEMAND_HELP_URL}`);
+                          });
+                        }}
+                      >
+                        <Text style={{ fontSize: 13, color: p().primary }}>
+                          更多说明
+                        </Text>
+                      </View>
+                    </View>
+                  ) : (
+                    <View
+                      testID="wizard-open-mirror-checkbox"
+                      onPress={() => openMirror.set(!openMirror())}
+                      style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+                    >
+                      <View
+                        style={{
+                          width: 16,
+                          height: 16,
+                          borderRadius: 4,
+                          borderWidth: 1,
+                          borderColor: openMirror() ? p().primary : p().borderStrong,
+                          backgroundColor: openMirror() ? p().primary : "transparent",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
+                          {openMirror() ? "✓" : ""}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                        镜像同步
+                      </Text>
+                    </View>
+                  )}
+                </View>
               </View>
             </View>
-          )}
-        </Scroll>
 
-        {/* Footer Buttons */}
+            {/* Step 2 Footer */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingTop: 12,
+              }}
+            >
+              {!skipDeviceStep ? (
+                <View
+                  testID="wizard-step2-prev"
+                  onPress={() => step.set(1)}
+                  style={{
+                    minWidth: 84,
+                    height: 36,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: p().borderStrong,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>上一步</Text>
+                </View>
+              ) : (
+                <View />
+              )}
+
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View
+                  onPress={() => store.closeTaskWizard()}
+                  style={{
+                    minWidth: 84,
+                    height: 36,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: p().borderStrong,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>取消</Text>
+                </View>
+                <View
+                  testID="wizard-step2-next"
+                  onPress={handleStep2Next}
+                  style={{
+                    minWidth: 84,
+                    height: 36,
+                    borderRadius: 6,
+                    backgroundColor: p().primary,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: "#FFFFFF" }}>
+                    下一步
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        ) : null}
+
+        {/* STEP 3: 同步路径 (Screenshot 095526.png) */}
+        {step() === 3 ? (
+          <View
+            testID="wizard-step-paths"
+            style={{
+              flex: 1,
+              paddingHorizontal: 22,
+              paddingTop: 26,
+              paddingBottom: 18,
+              justifyContent: "space-between",
+            }}
+          >
+            <View style={{ gap: 18 }}>
+              {/* 电脑文件路径 */}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+                <Text
+                  style={{
+                    width: 90,
+                    fontSize: 13,
+                    fontWeight: "600",
+                    color: p().textPrimary,
+                  }}
+                >
+                  电脑文件路径
+                </Text>
+                <View
+                  testID="wizard-pick-pc-path"
+                  onPress={handlePickPcFolder}
+                  style={{
+                    flex: 1,
+                    height: 40,
+                    paddingHorizontal: 12,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: p().borderStrong,
+                    backgroundColor: p().surfaceAlt,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                  }}
+                >
+                  <Text
+                    style={{
+                      flex: 1,
+                      fontSize: 13,
+                      color: pcPath() ? p().textPrimary : p().textMuted,
+                      numberOfLines: 1,
+                    }}
+                  >
+                    {pcPath() || "请选择电脑文件夹"}
+                  </Text>
+                  <Text style={{ fontSize: 15, color: p().textMuted }}>📁</Text>
+                </View>
+              </View>
+
+              {/* NAS 文件路径 */}
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+                <Text
+                  style={{
+                    width: 90,
+                    fontSize: 13,
+                    fontWeight: "600",
+                    color: p().textPrimary,
+                  }}
+                >
+                  NAS 文件路径
+                </Text>
+                <View
+                  testID="wizard-pick-nas-path"
+                  onPress={openNasPickerModal}
+                  style={{
+                    flex: 1,
+                    height: 40,
+                    paddingHorizontal: 12,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: p().borderStrong,
+                    backgroundColor: p().surfaceAlt,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 8,
+                  }}
+                >
+                  <Text
+                    style={{
+                      flex: 1,
+                      fontSize: 13,
+                      color: nasPath() ? p().textPrimary : p().textMuted,
+                      numberOfLines: 1,
+                    }}
+                  >
+                    {nasPath()
+                      ? formatNasDisplayPath(nasPath())
+                      : "请选择 NAS 文件夹"}
+                  </Text>
+                  <Text style={{ fontSize: 15, color: p().textMuted }}>📁</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Step 3 Footer: 上一步 + 过滤规则 | 取消 + 创建 */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingTop: 12,
+              }}
+            >
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View
+                  testID="wizard-step3-prev"
+                  onPress={() => step.set(2)}
+                  style={{
+                    minWidth: 84,
+                    height: 36,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: p().borderStrong,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>上一步</Text>
+                </View>
+                <View
+                  testID="wizard-open-filter-btn"
+                  onPress={openFilterModal}
+                  style={{
+                    minWidth: 84,
+                    height: 36,
+                    paddingHorizontal: 14,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: p().borderStrong,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>过滤规则</Text>
+                </View>
+              </View>
+
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View
+                  onPress={() => store.closeTaskWizard()}
+                  style={{
+                    minWidth: 84,
+                    height: 36,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: p().borderStrong,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>取消</Text>
+                </View>
+                <View
+                  testID="wizard-submit-btn"
+                  onPress={handleSubmit}
+                  style={{
+                    minWidth: 84,
+                    height: 36,
+                    borderRadius: 6,
+                    backgroundColor: canCreateTask() ? p().primary : p().surfaceAlt,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: "600",
+                      color: canCreateTask() ? "#FFFFFF" : p().textMuted,
+                    }}
+                  >
+                    {editing ? "保存" : "创建"}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        ) : null}
+      </View>
+
+      {/* SUB-MODAL A: 选择 NAS 文件夹 (Screenshot 095451.png) */}
+      {nasPickerOpen() ? (
         <View
+          testID="nas-folder-picker-modal"
           style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.45)",
             alignItems: "center",
-            paddingTop: 4,
+            justifyContent: "center",
+            padding: 20,
           }}
         >
           <View
-            onPress={() => store.closeTaskWizard()}
             style={{
-              paddingHorizontal: 14,
-              paddingVertical: 8,
-              borderRadius: 8,
-              backgroundColor: p().surfaceAlt,
+              width: 620,
+              height: 480,
+              backgroundColor: p().surface,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: p().borderStrong,
+              padding: 20,
+              gap: 14,
+              flexDirection: "column",
             }}
           >
-            <Text style={{ fontSize: 13, color: p().textSecondary }}>取消</Text>
-          </View>
-
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {step() > 1 ? (
+            {/* Header */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <Text style={{ fontSize: 15, fontWeight: "700", color: p().textPrimary }}>
+                选择文件夹
+              </Text>
               <View
-                onPress={() => step.set((step() - 1) as 1 | 2 | 3)}
+                testID="close-nas-picker-modal"
+                onPress={() => nasPickerOpen.set(false)}
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 6,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Text style={{ fontSize: 16, color: p().textSecondary }}>×</Text>
+              </View>
+            </View>
+
+            {/* Split Pane: Left (我的文件 / 团队文件) | Right (Folder List) */}
+            <View
+              style={{
+                flex: 1,
+                flexDirection: "row",
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: p().border,
+                overflow: "hidden",
+              }}
+            >
+              {/* Left Sidebar */}
+              <View
+                style={{
+                  width: 146,
+                  borderRightWidth: 1,
+                  borderRightColor: p().border,
+                  padding: 10,
+                  gap: 6,
+                }}
+              >
+                <View
+                  testID="nas-picker-tab-mine"
+                  onPress={() => {
+                    remoteTab.set("mine");
+                    loadRemoteDirs("", false);
+                  }}
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 9,
+                    borderRadius: 6,
+                    backgroundColor:
+                      remoteTab() === "mine" ? p().primarySoft : "transparent",
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: remoteTab() === "mine" ? "600" : "500",
+                      color:
+                        remoteTab() === "mine" ? p().textPrimary : p().textSecondary,
+                    }}
+                  >
+                    我的文件
+                  </Text>
+                </View>
+
+                <View
+                  testID="nas-picker-tab-team"
+                  onPress={() => {
+                    remoteTab.set("team");
+                    loadRemoteDirs("", true);
+                  }}
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 9,
+                    borderRadius: 6,
+                    backgroundColor:
+                      remoteTab() === "team" ? p().primarySoft : "transparent",
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: remoteTab() === "team" ? "600" : "500",
+                      color:
+                        remoteTab() === "team" ? p().textPrimary : p().textSecondary,
+                    }}
+                  >
+                    团队文件
+                  </Text>
+                </View>
+              </View>
+
+              {/* Right Folder Tree / List */}
+              <View style={{ flex: 1, padding: 10, gap: 6 }}>
+                {remoteBrowsePath() ? (
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingHorizontal: 8,
+                      paddingVertical: 6,
+                      borderRadius: 6,
+                      backgroundColor: p().surfaceAlt,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        flex: 1,
+                        fontSize: 11,
+                        color: p().textSecondary,
+                        numberOfLines: 1,
+                      }}
+                    >
+                      {formatNasDisplayPath(remoteBrowsePath())}
+                    </Text>
+                    <View
+                      onPress={() => {
+                        const cur = remoteBrowsePath();
+                        const parts = cur.split("/");
+                        if (parts.length <= 3) {
+                          loadRemoteDirs("", remoteTab() === "team");
+                        } else {
+                          loadRemoteDirs(parts.slice(0, -1).join("/"), remoteTab() === "team");
+                        }
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: "600", color: p().primary }}>
+                        返回上级
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+
+                <Scroll style={{ flex: 1 }}>
+                  <View style={{ gap: 4 }}>
+                    {remoteLoading() ? (
+                      <Text style={{ fontSize: 12, color: p().textMuted, padding: 12 }}>
+                        正在加载 NAS 文件夹...
+                      </Text>
+                    ) : remoteEntries().filter((e) => e.isDir).length === 0 ? (
+                      <Text style={{ fontSize: 12, color: p().textMuted, padding: 12 }}>
+                        当前目录下暂无子文件夹
+                      </Text>
+                    ) : (
+                      remoteEntries()
+                        .filter((e) => e.isDir)
+                        .map((entry) => {
+                          const isSelected = () => pendingNasSelection() === entry.path;
+                          return (
+                            <View
+                              onPress={() => pendingNasSelection.set(entry.path)}
+                              style={{
+                                flexDirection: "row",
+                                alignItems: "center",
+                                gap: 8,
+                                paddingHorizontal: 10,
+                                paddingVertical: 8,
+                                borderRadius: 6,
+                                backgroundColor: isSelected()
+                                  ? p().primarySoft
+                                  : "transparent",
+                              }}
+                            >
+                              <View
+                                onPress={() =>
+                                  loadRemoteDirs(entry.path, remoteTab() === "team")
+                                }
+                                style={{
+                                  width: 20,
+                                  height: 20,
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                }}
+                              >
+                                <Text style={{ fontSize: 12, color: p().textMuted }}>
+                                  {">"}
+                                </Text>
+                              </View>
+                              <Image
+                                src={ASSETS.files.folderIcon}
+                                style={{ width: 20, height: 20 }}
+                              />
+                              <Text
+                                style={{
+                                  flex: 1,
+                                  fontSize: 13,
+                                  fontWeight: isSelected() ? "600" : "400",
+                                  color: p().textPrimary,
+                                  numberOfLines: 1,
+                                }}
+                              >
+                                {entry.name}
+                              </Text>
+                            </View>
+                          );
+                        })
+                    )}
+                  </View>
+                </Scroll>
+              </View>
+            </View>
+
+            {/* Sub-Modal A Footer: 新建文件夹 | 取消 + 选择 */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <View
+                testID="nas-picker-new-folder-btn"
+                onPress={openNewFolderModal}
                 style={{
                   paddingHorizontal: 14,
-                  paddingVertical: 8,
-                  borderRadius: 8,
-                  backgroundColor: p().surfaceAlt,
+                  height: 36,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: p().borderStrong,
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}
               >
-                <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                  上一步
-                </Text>
+                <Text style={{ fontSize: 13, color: p().textPrimary }}>新建文件夹</Text>
               </View>
-            ) : null}
 
-            {step() < 3 ? (
-              <View
-                testID="wizard-next-btn"
-                onPress={() => step.set((step() + 1) as 1 | 2 | 3)}
-                style={{
-                  paddingHorizontal: 18,
-                  paddingVertical: 8,
-                  borderRadius: 8,
-                  backgroundColor: p().primary,
-                }}
-              >
-                <Text style={{ fontSize: 13, fontWeight: "600", color: "#FFFFFF" }}>
-                  下一步
-                </Text>
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <View
+                  onPress={() => nasPickerOpen.set(false)}
+                  style={{
+                    minWidth: 76,
+                    height: 36,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: p().borderStrong,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>取消</Text>
+                </View>
+                <View
+                  testID="nas-picker-confirm-btn"
+                  onPress={() => {
+                    if (!pendingNasSelection()) return;
+                    nasPath.set(pendingNasSelection());
+                    nasPickerOpen.set(false);
+                  }}
+                  style={{
+                    minWidth: 76,
+                    height: 36,
+                    borderRadius: 6,
+                    backgroundColor: pendingNasSelection()
+                      ? p().primary
+                      : p().surfaceAlt,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: "600",
+                      color: pendingNasSelection() ? "#FFFFFF" : p().textMuted,
+                    }}
+                  >
+                    选择
+                  </Text>
+                </View>
               </View>
-            ) : (
-              <View
-                testID="wizard-submit-btn"
-                onPress={handleSubmit}
-                style={{
-                  paddingHorizontal: 20,
-                  paddingVertical: 8,
-                  borderRadius: 8,
-                  backgroundColor: p().primary,
-                }}
-              >
-                <Text style={{ fontSize: 13, fontWeight: "600", color: "#FFFFFF" }}>
-                  {editing ? "保存修改" : "创建任务"}
-                </Text>
-              </View>
-            )}
+            </View>
           </View>
         </View>
-      </View>
+      ) : null}
+
+      {/* SUB-MODAL B: 新建目录 (Screenshot 095542.png) */}
+      {newFolderModalOpen() ? (
+        <View
+          testID="new-folder-modal"
+          style={{
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.45)",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 20,
+          }}
+        >
+          <View
+            style={{
+              width: 400,
+              backgroundColor: p().surface,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: p().borderStrong,
+              padding: 20,
+              gap: 16,
+            }}
+          >
+            {/* Header */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <Text style={{ fontSize: 15, fontWeight: "700", color: p().textPrimary }}>
+                新建目录
+              </Text>
+              <View
+                testID="close-new-folder-modal"
+                onPress={() => newFolderModalOpen.set(false)}
+                style={{
+                  width: 26,
+                  height: 26,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Text style={{ fontSize: 16, color: p().textSecondary }}>×</Text>
+              </View>
+            </View>
+
+            {/* 文件夹名称 * */}
+            <View style={{ gap: 6 }}>
+              <View style={{ flexDirection: "row", gap: 4 }}>
+                <Text style={{ fontSize: 12, fontWeight: "600", color: p().textPrimary }}>
+                  文件夹名称
+                </Text>
+                <Text style={{ fontSize: 12, color: p().danger }}>*</Text>
+              </View>
+              <View
+                style={{
+                  height: 38,
+                  paddingHorizontal: 12,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: p().borderStrong,
+                  backgroundColor: p().surfaceAlt,
+                  justifyContent: "center",
+                }}
+              >
+                <Input
+                  testID="new-folder-name-input"
+                  value={newFolderName()}
+                  placeholder="新建文件夹"
+                  onChange={(e) => newFolderName.set(e.value)}
+                  style={{ fontSize: 13, color: p().textPrimary }}
+                />
+              </View>
+            </View>
+
+            {/* 文件夹位置 */}
+            <View style={{ gap: 6 }}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: p().textPrimary }}>
+                文件夹位置
+              </Text>
+              <View
+                style={{
+                  height: 40,
+                  paddingHorizontal: 12,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: p().borderStrong,
+                  backgroundColor: p().surfaceAlt,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                  <Image
+                    src={ASSETS.files.localNasIcon}
+                    style={{ width: 18, height: 18 }}
+                  />
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      color: p().textPrimary,
+                      numberOfLines: 1,
+                    }}
+                  >
+                    {remoteBrowsePath()
+                      ? formatNasDisplayPath(remoteBrowsePath())
+                      : "存储空间 1"}
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 11, color: p().textMuted }}>
+                  {remoteTab() === "team" ? "团队文件" : "我的文件"}
+                </Text>
+              </View>
+            </View>
+
+            {/* Footer */}
+            <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
+              <View
+                onPress={() => newFolderModalOpen.set(false)}
+                style={{
+                  minWidth: 74,
+                  height: 34,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: p().borderStrong,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Text style={{ fontSize: 13, color: p().textPrimary }}>取消</Text>
+              </View>
+              <View
+                testID="new-folder-confirm-btn"
+                onPress={handleConfirmNewFolder}
+                style={{
+                  minWidth: 74,
+                  height: 34,
+                  borderRadius: 6,
+                  backgroundColor: p().primary,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: "600", color: "#FFFFFF" }}>
+                  确定
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+      ) : null}
+
+      {/* SUB-MODAL C: 过滤规则 (Screenshots 095722.png & 095846.png) */}
+      {filterModalOpen() ? (
+        <View
+          testID="filter-rules-modal"
+          style={{
+            position: "absolute",
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            backgroundColor: "rgba(0, 0, 0, 0.45)",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 20,
+          }}
+        >
+          <View
+            style={{
+              width: 620,
+              height: 450,
+              backgroundColor: p().surface,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: p().borderStrong,
+              overflow: "hidden",
+              flexDirection: "column",
+            }}
+          >
+            {/* Header */}
+            <View
+              style={{
+                height: 46,
+                paddingHorizontal: 16,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <View style={{ width: 26 }} />
+              <Text style={{ fontSize: 15, fontWeight: "700", color: p().textPrimary }}>
+                过滤规则
+              </Text>
+              <View
+                testID="close-filter-modal"
+                onPress={() => filterModalOpen.set(false)}
+                style={{
+                  width: 26,
+                  height: 26,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Text style={{ fontSize: 16, color: p().textSecondary }}>×</Text>
+              </View>
+            </View>
+
+            {/* Tab Bar: 规则设置 | 选择性同步 */}
+            <View
+              style={{
+                flexDirection: "row",
+                gap: 24,
+                paddingHorizontal: 20,
+                borderBottomWidth: 1,
+                borderBottomColor: p().border,
+              }}
+            >
+              <View
+                testID="filter-tab-rules"
+                onPress={() => filterTab.set("rules")}
+                style={{
+                  paddingVertical: 10,
+                  borderBottomWidth: 2,
+                  borderBottomColor:
+                    filterTab() === "rules" ? p().primary : "transparent",
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: filterTab() === "rules" ? "700" : "500",
+                    color:
+                      filterTab() === "rules" ? p().textPrimary : p().textMuted,
+                  }}
+                >
+                  规则设置
+                </Text>
+              </View>
+
+              <View
+                testID="filter-tab-selective"
+                onPress={() => filterTab.set("selective")}
+                style={{
+                  paddingVertical: 10,
+                  borderBottomWidth: 2,
+                  borderBottomColor:
+                    filterTab() === "selective" ? p().primary : "transparent",
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: filterTab() === "selective" ? "700" : "500",
+                    color:
+                      filterTab() === "selective" ? p().textPrimary : p().textMuted,
+                  }}
+                >
+                  选择性同步
+                </Text>
+              </View>
+            </View>
+
+            {/* Body */}
+            <View style={{ flex: 1, padding: 20, justifyContent: "space-between" }}>
+              {filterTab() === "rules" ? (
+                <View style={{ gap: 16 }}>
+                  {/* 排除小于 [10] [KB v] 的文件 */}
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <View
+                      testID="filter-toggle-lower"
+                      onPress={() => draftEnableSizeLower.set(!draftEnableSizeLower())}
+                      style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+                    >
+                      <View
+                        style={{
+                          width: 16,
+                          height: 16,
+                          borderRadius: 4,
+                          borderWidth: 1,
+                          borderColor: draftEnableSizeLower()
+                            ? p().primary
+                            : p().borderStrong,
+                          backgroundColor: draftEnableSizeLower()
+                            ? p().primary
+                            : "transparent",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
+                          {draftEnableSizeLower() ? "✓" : ""}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 13, color: p().textPrimary }}>排除小于</Text>
+                    </View>
+
+                    <View
+                      style={{
+                        width: 108,
+                        height: 34,
+                        paddingHorizontal: 10,
+                        borderRadius: 6,
+                        borderWidth: 1,
+                        borderColor: p().borderStrong,
+                        backgroundColor: p().surfaceAlt,
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Input
+                        value={draftSizeLowerVal()}
+                        placeholder="10"
+                        onChange={(e) => draftSizeLowerVal.set(e.value)}
+                        style={{ fontSize: 13, color: p().textPrimary }}
+                      />
+                    </View>
+
+                    <View
+                      testID="filter-lower-unit-btn"
+                      onPress={() =>
+                        draftSizeLowerUnit.set(nextSizeUnit(draftSizeLowerUnit()))
+                      }
+                      style={{
+                        width: 66,
+                        height: 34,
+                        paddingHorizontal: 10,
+                        borderRadius: 6,
+                        borderWidth: 1,
+                        borderColor: p().borderStrong,
+                        backgroundColor: p().surfaceAlt,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, color: p().textSecondary }}>
+                        {draftSizeLowerUnit()}
+                      </Text>
+                      <Text style={{ fontSize: 10, color: p().textMuted }}>⌄</Text>
+                    </View>
+
+                    <Text style={{ fontSize: 13, color: p().textPrimary }}>的文件</Text>
+                  </View>
+
+                  {/* 排除大于 [10] [GB v] 的文件 */}
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                    <View
+                      testID="filter-toggle-upper"
+                      onPress={() => draftEnableSizeUpper.set(!draftEnableSizeUpper())}
+                      style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+                    >
+                      <View
+                        style={{
+                          width: 16,
+                          height: 16,
+                          borderRadius: 4,
+                          borderWidth: 1,
+                          borderColor: draftEnableSizeUpper()
+                            ? p().primary
+                            : p().borderStrong,
+                          backgroundColor: draftEnableSizeUpper()
+                            ? p().primary
+                            : "transparent",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
+                          {draftEnableSizeUpper() ? "✓" : ""}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 13, color: p().textPrimary }}>排除大于</Text>
+                    </View>
+
+                    <View
+                      style={{
+                        width: 108,
+                        height: 34,
+                        paddingHorizontal: 10,
+                        borderRadius: 6,
+                        borderWidth: 1,
+                        borderColor: p().borderStrong,
+                        backgroundColor: p().surfaceAlt,
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Input
+                        value={draftSizeUpperVal()}
+                        placeholder="10"
+                        onChange={(e) => draftSizeUpperVal.set(e.value)}
+                        style={{ fontSize: 13, color: p().textPrimary }}
+                      />
+                    </View>
+
+                    <View
+                      testID="filter-upper-unit-btn"
+                      onPress={() =>
+                        draftSizeUpperUnit.set(nextSizeUnit(draftSizeUpperUnit()))
+                      }
+                      style={{
+                        width: 66,
+                        height: 34,
+                        paddingHorizontal: 10,
+                        borderRadius: 6,
+                        borderWidth: 1,
+                        borderColor: p().borderStrong,
+                        backgroundColor: p().surfaceAlt,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, color: p().textSecondary }}>
+                        {draftSizeUpperUnit()}
+                      </Text>
+                      <Text style={{ fontSize: 10, color: p().textMuted }}>⌄</Text>
+                    </View>
+
+                    <Text style={{ fontSize: 13, color: p().textPrimary }}>的文件</Text>
+                  </View>
+
+                  {/* 排除前缀带 “.” 的隐藏文件和文件夹 */}
+                  <View
+                    testID="filter-toggle-dotfiles"
+                    onPress={() => draftIgnoreDotfiles.set(!draftIgnoreDotfiles())}
+                    style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+                  >
+                    <View
+                      style={{
+                        width: 16,
+                        height: 16,
+                        borderRadius: 4,
+                        borderWidth: 1,
+                        borderColor: draftIgnoreDotfiles()
+                          ? p().primary
+                          : p().borderStrong,
+                        backgroundColor: draftIgnoreDotfiles()
+                          ? p().primary
+                          : "transparent",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
+                        {draftIgnoreDotfiles() ? "✓" : ""}
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                      排除前缀带 “.” 的隐藏文件和文件夹（如 .DS_Store）
+                    </Text>
+                  </View>
+
+                  {/* 排除文件类型 + Tag Chips */}
+                  <View style={{ gap: 8 }}>
+                    <View
+                      testID="filter-toggle-ext"
+                      onPress={() => draftEnableIgnoreExt.set(!draftEnableIgnoreExt())}
+                      style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+                    >
+                      <View
+                        style={{
+                          width: 16,
+                          height: 16,
+                          borderRadius: 4,
+                          borderWidth: 1,
+                          borderColor: draftEnableIgnoreExt()
+                            ? p().primary
+                            : p().borderStrong,
+                          backgroundColor: draftEnableIgnoreExt()
+                            ? p().primary
+                            : "transparent",
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
+                          {draftEnableIgnoreExt() ? "✓" : ""}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                        排除文件类型
+                      </Text>
+                    </View>
+
+                    <View
+                      style={{
+                        marginLeft: 24,
+                        gap: 8,
+                      }}
+                    >
+                      <View
+                        style={{
+                          minHeight: 38,
+                          paddingHorizontal: 8,
+                          paddingVertical: 6,
+                          borderRadius: 6,
+                          borderWidth: 1,
+                          borderColor: p().borderStrong,
+                          backgroundColor: p().surfaceAlt,
+                          flexDirection: "row",
+                          flexWrap: "wrap",
+                          alignItems: "center",
+                          gap: 6,
+                        }}
+                      >
+                        {draftIgnoreExtTags().map((tag) => (
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              gap: 6,
+                              paddingHorizontal: 8,
+                              paddingVertical: 3,
+                              borderRadius: 4,
+                              backgroundColor: p().surface,
+                              borderWidth: 1,
+                              borderColor: p().border,
+                            }}
+                          >
+                            <Text style={{ fontSize: 12, color: p().textPrimary }}>
+                              {tag}
+                            </Text>
+                            <View
+                              onPress={() =>
+                                draftIgnoreExtTags.set(
+                                  draftIgnoreExtTags().filter((t) => t !== tag),
+                                )
+                              }
+                            >
+                              <Text style={{ fontSize: 11, color: p().textMuted }}>×</Text>
+                            </View>
+                          </View>
+                        ))}
+                        <View style={{ minWidth: 100, flex: 1 }}>
+                          <Input
+                            testID="filter-ext-input"
+                            value={draftExtInput()}
+                            placeholder="输入扩展名，逗号分隔"
+                            onChange={(e) => {
+                              if (e.value.includes(",")) {
+                                commitDraftExtInput(e.value);
+                              } else {
+                                draftExtInput.set(e.value);
+                              }
+                            }}
+                            style={{ fontSize: 12, color: p().textPrimary }}
+                          />
+                        </View>
+                      </View>
+                      <Text style={{ fontSize: 11, color: p().textMuted }}>
+                        请输入要过滤的文件扩展名。多个值用英文逗号 (,) 分隔，例如：jpg, dmg。tmp 和 temp 会始终由系统过滤。
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              ) : (
+                /* Tab 2: 选择性同步 (Screenshot 095846.png) */
+                <View
+                  testID="filter-selective-panel"
+                  style={{
+                    flex: 1,
+                    borderRadius: 8,
+                    borderWidth: 1,
+                    borderColor: p().border,
+                    backgroundColor: p().surfaceAlt,
+                    padding: 18,
+                    marginBottom: 14,
+                    gap: 12,
+                  }}
+                >
+                  <View
+                    onPress={() => draftSelectiveEnabled.set(!draftSelectiveEnabled())}
+                    style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+                  >
+                    <View
+                      style={{
+                        width: 16,
+                        height: 16,
+                        borderRadius: 4,
+                        borderWidth: 1,
+                        borderColor: draftSelectiveEnabled()
+                          ? p().primary
+                          : p().borderStrong,
+                        backgroundColor: draftSelectiveEnabled()
+                          ? p().primary
+                          : "transparent",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
+                        {draftSelectiveEnabled() ? "✓" : ""}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        width: 24,
+                        height: 24,
+                        borderRadius: 12,
+                        backgroundColor: p().primary,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: "#FFFFFF" }}>
+                        {mode() === "twoWay" ? "⇄" : mode() === "downloadOnly" ? "↓" : "↑"}
+                      </Text>
+                    </View>
+                    <Text
+                      testID="selective-sync-mode-label"
+                      style={{ fontSize: 14, fontWeight: "600", color: p().textPrimary }}
+                    >
+                      {formatSyncModeLabel(mode())}
+                    </Text>
+                  </View>
+
+                  {nasPath() ? (
+                    <Text style={{ fontSize: 12, color: p().textMuted, marginLeft: 26 }}>
+                      {`同步根目录：${formatNasDisplayPath(nasPath())}`}
+                    </Text>
+                  ) : null}
+                </View>
+              )}
+
+              {/* Sub-Modal C Footer: 取消 + 确定 */}
+              <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
+                <View
+                  onPress={() => filterModalOpen.set(false)}
+                  style={{
+                    minWidth: 76,
+                    height: 36,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: p().borderStrong,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>取消</Text>
+                </View>
+                <View
+                  testID="filter-modal-confirm-btn"
+                  onPress={handleConfirmFilterModal}
+                  style={{
+                    minWidth: 76,
+                    height: 36,
+                    borderRadius: 6,
+                    backgroundColor: p().primary,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: "#FFFFFF" }}>
+                    确定
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }

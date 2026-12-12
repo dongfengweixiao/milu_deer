@@ -133,6 +133,7 @@ fn end_to_end_sync_cycle_filters_and_reconciles() {
         nas_path: "vol1/1000/docs".into(),
         pc_path: "C:\\".into(),
         open_cloud: true,
+        open_mirror: false,
         filter_rule: FilterRule::default(),
         selective_paths: vec![],
     });
@@ -147,6 +148,7 @@ fn end_to_end_sync_cycle_filters_and_reconciles() {
             nas_path: "vol1/1000/work".into(),
             pc_path: pc_path.clone(),
             open_cloud: false,
+            open_mirror: false,
             filter_rule: FilterRule::default(),
             selective_paths: vec![],
         })
@@ -160,6 +162,7 @@ fn end_to_end_sync_cycle_filters_and_reconciles() {
         nas_path: "vol1/1000/other".into(),
         pc_path: temp_dir.join("LocalSubDir").to_string_lossy().to_string(),
         open_cloud: false,
+        open_mirror: false,
         filter_rule: FilterRule::default(),
         selective_paths: vec![],
     });

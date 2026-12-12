@@ -83,6 +83,7 @@ impl<'a, R: SyncRepository, F: LocalFileSystem> CreateTaskUseCase<'a, R, F> {
             pc_path: input.pc_path.trim().to_owned(),
             status: TaskStatus::Idle,
             open_cloud: input.open_cloud,
+            open_mirror: input.open_mirror,
             filter_rule: input.filter_rule,
             selective_paths: input.selective_paths,
             total_items: 0,
@@ -133,6 +134,7 @@ impl<'a, R: SyncRepository, F: LocalFileSystem> UpdateTaskUseCase<'a, R, F> {
         task.nas_path = input.nas_path.trim().to_owned();
         task.pc_path = input.pc_path.trim().to_owned();
         task.open_cloud = input.open_cloud;
+        task.open_mirror = input.open_mirror;
         task.filter_rule = input.filter_rule;
         task.selective_paths = input.selective_paths;
         task.updated_at = now_ms();
