@@ -49,6 +49,7 @@ export interface SyncStore {
 
   // Modals & drawers
   readonly connectModalOpen: Accessor<boolean>;
+  readonly reloginAccount: Accessor<NasAccountDto | null>;
   readonly taskWizardOpen: Accessor<boolean>;
   readonly wizardSkipDeviceStep: Accessor<boolean>;
   readonly wizardInitialAccountId: Accessor<number | null>;
@@ -62,6 +63,7 @@ export interface SyncStore {
   openLogsForTask(taskId: number): void;
   setSelectedAccountId(id: number | null): void;
   openConnectModal(): void;
+  openReloginModal(account: NasAccountDto): void;
   closeConnectModal(): void;
   openCreateTaskWizard(opts?: {
     skipDeviceStep?: boolean;
@@ -141,6 +143,7 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
   const toast = signal<ToastMessage | null>(null);
 
   const connectModalOpen = signal<boolean>(false);
+  const reloginAccount = signal<NasAccountDto | null>(null);
   const taskWizardOpen = signal<boolean>(false);
   const wizardSkipDeviceStep = signal<boolean>(false);
   const wizardInitialAccountId = signal<number | null>(null);
@@ -246,6 +249,7 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     toast,
 
     connectModalOpen,
+    reloginAccount,
     taskWizardOpen,
     wizardSkipDeviceStep,
     wizardInitialAccountId,
@@ -269,9 +273,18 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     setSelectedAccountId: (id) => selectedAccountId.set(id),
     openConnectModal: () => {
       probeResult.set(null);
+      reloginAccount.set(null);
       connectModalOpen.set(true);
     },
-    closeConnectModal: () => connectModalOpen.set(false),
+    openReloginModal: (account) => {
+      probeResult.set(null);
+      reloginAccount.set(account);
+      connectModalOpen.set(true);
+    },
+    closeConnectModal: () => {
+      connectModalOpen.set(false);
+      reloginAccount.set(null);
+    },
     openCreateTaskWizard: (opts) => {
       if (accounts().length === 0) {
         showToast("info", "请先连接一台飞牛 NAS 设备");
@@ -320,6 +333,7 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     },
 
     connectNas: (address, username, password, preferHttps) => {
+      const isRelogin = reloginAccount() !== null;
       busy.set(true);
       const res = gateway.connectNas(address, username, password, preferHttps);
       busy.set(false);
@@ -329,6 +343,14 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       }
       refreshBootstrap();
       connectModalOpen.set(false);
+      reloginAccount.set(null);
+      if (isRelogin) {
+        showToast(
+          "success",
+          `重新登录授权成功：${res.data.nasName} (${res.data.username})`,
+        );
+        return true;
+      }
       showToast("success", `登录授权成功：${res.data.nasName} (${res.data.username})`);
       // Entering task creation right after login skips Step 1 ("同步设备")
       editingTask.set(null);

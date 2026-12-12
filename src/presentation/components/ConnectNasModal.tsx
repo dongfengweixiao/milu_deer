@@ -1,4 +1,4 @@
-import { cleanup, Image, Scroll, signal, Text, View } from "nsh";
+import { cleanup, Image, Scroll, signal, Text, untracked, View } from "nsh";
 import { Input } from "nsh/base";
 import type { DiscoveredDeviceDto } from "../../adapters/syncGateway";
 import { ASSETS } from "../assets";
@@ -17,28 +17,40 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
   const { store } = props;
   const p = () => getPalette(store.darkMode());
 
+  const reloginTarget = untracked(() => store.reloginAccount());
+  const isReloginMode = reloginTarget !== null;
+  const reloginAddr = reloginTarget
+    ? reloginTarget.connType === "fnid" && reloginTarget.address
+      ? reloginTarget.address
+      : `${reloginTarget.useHttps ? "https" : "http"}://${reloginTarget.host}:${reloginTarget.port}`
+    : "";
+
   // 3-stage native modal state machine (zero WebView):
   //   "connect"  -> 连接 NAS 设备 (Screenshot 091342)
   //   "discover" -> 发现局域网内设备 (Screenshot 091552)
   //   "login"    -> 原生登录授权 (replaces WebView login page, modeled on leaping_tiger)
-  const view = signal<ConnectModalView>("connect");
+  const view = signal<ConnectModalView>(isReloginMode ? "login" : "connect");
 
   // Server connection state
-  const address = signal<string>("");
-  const preferHttps = signal<boolean>(true);
+  const address = signal<string>(reloginAddr);
+  const preferHttps = signal<boolean>(reloginTarget ? reloginTarget.useHttps : true);
   const showLinkTips = signal<boolean>(false);
   const connectError = signal<string | null>(null);
   const probing = signal<boolean>(false);
 
   // Resolved server context for the native login view
-  const resolvedHostName = signal<string>("");
-  const resolvedEndpoint = signal<string>("");
-  const resolvedEdition = signal<string>("");
-  const resolvedFnId = signal<string>("");
-  const resolvedUseHttps = signal<boolean>(true);
+  const resolvedHostName = signal<string>(
+    reloginTarget ? reloginTarget.nasName || reloginTarget.host : "",
+  );
+  const resolvedEndpoint = signal<string>(
+    reloginTarget ? `${reloginTarget.host}:${reloginTarget.port}` : "",
+  );
+  const resolvedEdition = signal<string>(reloginTarget?.osEdition ?? "");
+  const resolvedFnId = signal<string>(reloginTarget?.fnId ?? "");
+  const resolvedUseHttps = signal<boolean>(reloginTarget ? reloginTarget.useHttps : true);
 
   // Native login form state (modeled on leaping_tiger/src/views/LoginView.tsx)
-  const username = signal<string>("");
+  const username = signal<string>(reloginTarget?.username ?? "");
   const password = signal<string>("");
   const showPassword = signal<boolean>(false);
   const rememberPassword = signal<boolean>(true);
@@ -209,23 +221,30 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
     if (view() === "connect") {
       handleAddressChange(env.url);
     } else if (view() === "login") {
-      username.set(env.username);
+      if (!isReloginMode) {
+        username.set(env.username);
+      }
       password.set(env.password);
       loginError.set(null);
     }
   };
 
-  const canSubmitLogin = () =>
-    username().trim().length > 0 && password().length > 0 && !store.busy();
+  const canSubmitLogin = () => {
+    const effectiveUser = reloginTarget ? reloginTarget.username : username().trim();
+    return effectiveUser.length > 0 && password().length > 0 && !store.busy();
+  };
 
   const handleSubmitLogin = () => {
     if (!canSubmitLogin()) return;
     loginError.set(null);
+    const effectiveAddr = reloginTarget ? reloginAddr : address().trim();
+    const effectiveUser = reloginTarget ? reloginTarget.username : username().trim();
+    const effectiveHttps = reloginTarget ? reloginTarget.useHttps : resolvedUseHttps();
     const ok = store.connectNas(
-      address().trim(),
-      username().trim(),
+      effectiveAddr,
+      effectiveUser,
       password(),
-      resolvedUseHttps(),
+      effectiveHttps,
     );
     if (!ok) {
       loginError.set(
@@ -757,7 +776,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
             overflow: "hidden",
           }}
         >
-          {/* Header with Back Arrow + Title + Close X */}
+          {/* Header with Back Arrow (hidden during locked re-login) + Title + Close X */}
           <View
             style={{
               height: 48,
@@ -769,27 +788,32 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
               justifyContent: "space-between",
             }}
           >
-            <View
-              testID="btn-login-back"
-              onPress={returnToConnectModal}
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: 6,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Text style={{ fontSize: 16, color: p().textSecondary }}>←</Text>
-            </View>
+            {isReloginMode ? (
+              <View style={{ width: 28 }} />
+            ) : (
+              <View
+                testID="btn-login-back"
+                onPress={returnToConnectModal}
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: 6,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Text style={{ fontSize: 16, color: p().textSecondary }}>←</Text>
+              </View>
+            )}
             <Text
+              testID="login-modal-title"
               style={{
                 fontSize: 15,
                 fontWeight: "700",
                 color: p().textPrimary,
               }}
             >
-              登录授权
+              {isReloginMode ? "重新登录授权" : "登录授权"}
             </Text>
             <View
               testID="close-login-modal"
@@ -867,46 +891,90 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                 </View>
               </View>
 
-              <View
-                testID="btn-change-server"
-                onPress={returnToConnectModal}
-                style={{ paddingHorizontal: 6, paddingVertical: 4 }}
-              >
-                <Text style={{ fontSize: 12, color: p().primary }}>切换</Text>
-              </View>
+              {isReloginMode ? null : (
+                <View
+                  testID="btn-change-server"
+                  onPress={returnToConnectModal}
+                  style={{ paddingHorizontal: 6, paddingVertical: 4 }}
+                >
+                  <Text style={{ fontSize: 12, color: p().primary }}>切换</Text>
+                </View>
+              )}
             </View>
 
-            {/* Username Input */}
-            <View style={{ gap: 6 }}>
-              <Text
+            {/* Locked Re-login Notice */}
+            {isReloginMode ? (
+              <View
+                testID="relogin-lock-notice"
                 style={{
-                  fontSize: 12,
-                  fontWeight: "600",
-                  color: p().textSecondary,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 6,
+                  backgroundColor: p().primarySoft,
+                  borderWidth: 1,
+                  borderColor: p().border,
                 }}
               >
-                账号
-              </Text>
+                <Text style={{ fontSize: 12, color: p().textSecondary }}>
+                  账号授权已失效，为避免数据混乱，仅支持使用原账号输入新密码重新授权。
+                </Text>
+              </View>
+            ) : null}
+
+            {/* Username Input (locked when re-authenticating an existing account) */}
+            <View style={{ gap: 6 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "600",
+                    color: p().textSecondary,
+                  }}
+                >
+                  账号
+                </Text>
+                {isReloginMode ? (
+                  <Text
+                    testID="relogin-username-locked-badge"
+                    style={{ fontSize: 11, color: p().textMuted }}
+                  >
+                    已锁定，不可修改
+                  </Text>
+                ) : null}
+              </View>
               <View
                 style={{
                   height: 40,
                   paddingHorizontal: 12,
                   borderRadius: 6,
                   borderWidth: 1,
-                  borderColor: p().borderStrong,
+                  borderColor: isReloginMode ? p().border : p().borderStrong,
                   backgroundColor: p().surfaceAlt,
                   justifyContent: "center",
+                  opacity: isReloginMode ? 0.75 : 1,
                 }}
               >
                 <Input
                   testID="input-nas-username"
                   value={username()}
+                  readonly={isReloginMode}
+                  disabled={isReloginMode}
                   placeholder="请输入账号"
                   onChange={(e) => {
+                    if (isReloginMode) return;
                     username.set(e.value);
                     loginError.set(null);
                   }}
-                  style={{ fontSize: 13, color: p().textPrimary }}
+                  style={{
+                    fontSize: 13,
+                    color: isReloginMode ? p().textMuted : p().textPrimary,
+                  }}
                 />
               </View>
             </View>
@@ -940,7 +1008,8 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                     testID="input-nas-password"
                     value={password()}
                     masked={!showPassword()}
-                    placeholder="请输入密码"
+                    autoFocus={isReloginMode}
+                    placeholder={isReloginMode ? "请输入新密码" : "请输入密码"}
                     onChange={(e) => {
                       password.set(e.value);
                       loginError.set(null);
@@ -1062,7 +1131,11 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                   color: canSubmitLogin() ? "#FFFFFF" : p().textMuted,
                 }}
               >
-                {store.busy() ? "正在登录授权..." : "登录并授权"}
+                {store.busy()
+                  ? "正在登录授权..."
+                  : isReloginMode
+                    ? "重新登录并授权"
+                    : "登录并授权"}
               </Text>
             </View>
           </View>

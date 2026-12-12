@@ -1,5 +1,5 @@
 use milu_deer_domain::entities::{
-    DiscoveredDevice, NasAccount, NasServerProbe, RemoteDirEntry, parse_fnos_address,
+    DiscoveredDevice, NasAccount, NasServerProbe, RemoteDirEntry, TaskStatus, parse_fnos_address,
 };
 use milu_deer_domain::errors::DomainError;
 use milu_deer_domain::ports::{NasGateway, SyncRepository};
@@ -95,7 +95,22 @@ impl<'a, G: NasGateway, R: SyncRepository> ConnectNasUseCase<'a, G, R> {
             updated_at: ts,
         };
 
-        self.repo.save_account(account)
+        let saved = self.repo.save_account(account)?;
+
+        // If re-authenticating an existing account, restore tasks stuck in AccountError
+        // so the background worker and UI recover cleanly.
+        if let Ok(tasks) = self.repo.list_tasks() {
+            for mut task in tasks {
+                if task.nas_acc_id == saved.id && task.status == TaskStatus::AccountError {
+                    task.status = TaskStatus::Init;
+                    task.last_error = None;
+                    task.updated_at = ts;
+                    let _ = self.repo.save_task(task);
+                }
+            }
+        }
+
+        Ok(saved)
     }
 }
 

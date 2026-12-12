@@ -141,3 +141,63 @@ test("TasksPage preserves scroll position and performs granular updates on task 
   expect(app.shows("id:task-card-11")).toBe(false);
   expect(app.layout("id:task-card-8")!.y).toBe(scrolledCard8!.y);
 });
+
+test("Task dropdown renders in Overlay above sibling cards and supports locked re-login on account error", async () => {
+  const app = await open("./__fixtures__/TasksPageHarness.tsx", {
+    platform: "windows",
+    width: 960,
+    height: 660,
+    clock: {},
+    host: {},
+  });
+
+  // 1) Open dropdown on task 1 (directly above task 2):
+  //    bottom menu item ("删除") extends over task 2's vertical band, yet must NOT be covered or clipped.
+  await app.press("id:task-more-btn-1");
+  expect(app.shows("id:task-menu-1")).toBe(true);
+  // Healthy account must NOT display "重新登录"
+  expect(app.shows("id:task-relogin-btn-1")).toBe(false);
+
+  const deleteBtnLayout = app.layout("id:task-delete-btn-1");
+  expect(deleteBtnLayout).not.toBeNull();
+  expect(deleteBtnLayout!.clipped).toBe(false);
+
+  // Pressing the bottom-most item must succeed (proves task-card-2 does NOT cover the dropdown)
+  await app.press("id:task-delete-btn-1");
+  expect(app.shows("id:task-confirm-delete-btn-1")).toBe(true);
+
+  // Pressing Escape closes the overlay cleanly
+  await app.keyboard.press("escape");
+  expect(app.shows("id:task-menu-1")).toBe(false);
+
+  // 2) Simulate account error (status = 9, "账号异常") on task 2
+  await app.host.send("setTaskStatus", { taskId: 2, status: 9 });
+  await app.clock!.runFor(2100);
+  expect(app.texts()).toContain("账号异常");
+
+  await app.press("id:task-more-btn-2");
+  expect(app.shows("id:task-menu-2")).toBe(true);
+  expect(app.shows("id:task-relogin-btn-2")).toBe(true);
+  expect(app.texts()).toContain("重新登录");
+
+  // 3) Click "重新登录" -> opens login modal directly in locked re-login mode
+  await app.press("id:task-relogin-btn-2");
+  expect(app.shows("id:task-menu-2")).toBe(false);
+  expect(app.shows("id:connect-nas-modal")).toBe(true);
+  expect(app.shows("id:native-login-card")).toBe(true);
+  expect(app.texts()).toContain("重新登录授权");
+
+  // Back & switch-server buttons are hidden; username is locked; password is editable
+  expect(app.shows("id:btn-login-back")).toBe(false);
+  expect(app.shows("id:btn-change-server")).toBe(false);
+  expect(app.value("id:input-nas-username")).toBe("admin");
+  expect(app.enabled("id:input-nas-username")).toBe(false);
+  expect(app.enabled("id:input-nas-password")).toBe(true);
+
+  // Enter new password and submit -> modal closes and task 2 recovers from AccountError
+  await app.type("id:input-nas-password", "new-pass-2026");
+  await app.press("id:btn-submit-connect");
+
+  expect(app.shows("id:connect-nas-modal")).toBe(false);
+  expect(app.texts()).not.toContain("账号异常");
+});

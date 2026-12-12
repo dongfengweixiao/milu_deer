@@ -9,6 +9,7 @@ import {
   type SyncGateway,
   type SyncTaskDto,
 } from "../../../adapters/syncGateway";
+import { ConnectNasModal } from "../../components/ConnectNasModal";
 import { createSyncStore } from "../../state/createSyncStore";
 import { TasksPage } from "../TasksPage";
 
@@ -136,7 +137,24 @@ function createHarnessGateway(): {
   const gateway: SyncGateway = {
     getBootstrap: () => ({ ok: true, data: snapshot() }),
     probeServer: () => ({ ok: false, error: "not implemented" }),
-    connectNas: () => ({ ok: false, error: "not implemented" }),
+    connectNas: (_address, username, password, _preferHttps) => {
+      if (password !== "new-pass-2026") {
+        return { ok: false, error: "密码错误" };
+      }
+      const matched = accounts.find((a) => a.username === username);
+      if (!matched) {
+        return { ok: false, error: "账号不匹配" };
+      }
+      matched.connected = true;
+      matched.updatedAt += 1000;
+      for (const t of tasks) {
+        if (t.nasAccId === matched.id && t.status === 9) {
+          t.status = 4;
+          t.updatedAt += 1000;
+        }
+      }
+      return { ok: true, data: JSON.parse(JSON.stringify(matched)) as NasAccountDto };
+    },
     deleteAccount: (accountId) => {
       accounts = accounts.filter((a) => a.id !== accountId);
       tasks = tasks.filter((t) => t.nasAccId !== accountId);
@@ -239,6 +257,7 @@ function TasksPageHarnessApp() {
   return (
     <View style={{ flex: 1, backgroundColor: "#171A1F" }}>
       <TasksPage store={store} />
+      {store.connectModalOpen() ? <ConnectNasModal store={store} /> : null}
     </View>
   );
 }

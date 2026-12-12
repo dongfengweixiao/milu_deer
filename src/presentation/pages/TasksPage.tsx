@@ -2,6 +2,7 @@ import {
   computed,
   Image,
   openUrl,
+  Overlay,
   Scroll,
   signal,
   Text,
@@ -9,6 +10,7 @@ import {
   View,
   type Accessor,
   type Signal,
+  type ViewRef,
 } from "nsh";
 import type { NasAccountDto, SyncTaskDto } from "../../adapters/syncGateway";
 import { ASSETS, formatNasDisplayPath } from "../assets";
@@ -88,6 +90,7 @@ function sameTaskRefList(
 
 interface TaskCardProps {
   task: Accessor<SyncTaskDto>;
+  account: Accessor<NasAccountDto | null>;
   store: SyncStore;
   openMenuTaskId: Signal<number | null>;
   confirmDeleteId: Signal<number | null>;
@@ -97,6 +100,7 @@ function TaskCard(props: TaskCardProps) {
   const { store, openMenuTaskId, confirmDeleteId } = props;
   const taskId = untracked(() => props.task().id);
   const p = () => getPalette(store.darkMode());
+  const moreBtnRef = signal<ViewRef | null>(null);
 
   const taskName = computed(() => props.task().name);
   const pcPath = computed(() => props.task().pcPath);
@@ -107,6 +111,11 @@ function TaskCard(props: TaskCardProps) {
   const statusInfo = computed(() => formatTaskStatus(statusCode()));
   const statusLabel = computed(() => statusInfo().label);
   const isPaused = computed(() => statusCode() === 3);
+  const isAccountError = computed(
+    () =>
+      statusCode() === 9 ||
+      (props.account() !== null && !props.account()!.connected),
+  );
   const syncModeLabel = computed(() => formatSyncModeLabel(props.task().mode));
   const showCloudBadge = computed(
     () => props.task().mode === "twoWay" && props.task().openCloud,
@@ -258,6 +267,9 @@ function TaskCard(props: TaskCardProps) {
           </View>
 
           <View
+            ref={(node) => {
+              moreBtnRef.set(node);
+            }}
             testID={`task-more-btn-${taskId}`}
             onPress={() => {
               confirmDeleteId.set(null);
@@ -353,91 +365,141 @@ function TaskCard(props: TaskCardProps) {
         </View>
       </View>
 
-      {/* Inline Popover Menu under "..." (matches Screenshot 095936.png) */}
+      {/* Floating Dropdown Menu rendered in root Overlay so sibling cards never cover or clip it */}
       <If when={menuOpen()}>
-        <View
-          testID={`task-menu-${taskId}`}
-          style={{
-            position: "absolute",
-            top: 48,
-            right: 16,
-            width: 118,
-            borderRadius: 8,
-            borderWidth: 1,
-            borderColor: p().borderStrong,
-            backgroundColor: p().surfaceAlt,
-            paddingVertical: 6,
-            gap: 2,
+        <Overlay
+          anchor={moreBtnRef()}
+          placement="bottom"
+          align="end"
+          offset={6}
+          margin={8}
+          onPressOutside={() => {
+            openMenuTaskId.set(null);
+            confirmDeleteId.set(null);
+          }}
+          onCancel={() => {
+            openMenuTaskId.set(null);
+            confirmDeleteId.set(null);
           }}
         >
           <View
-            onPress={() => {
-              openMenuTaskId.set(null);
-              store.runSyncNow(taskId);
+            testID={`task-menu-${taskId}`}
+            style={{
+              width: 124,
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: p().borderStrong,
+              backgroundColor: p().surfaceAlt,
+              paddingVertical: 6,
+              gap: 2,
+              boxShadow: [{ x: 0, y: 8, blur: 20, color: "rgba(0, 0, 0, 0.28)" }],
             }}
-            style={{ paddingHorizontal: 14, paddingVertical: 8 }}
           >
-            <Text style={{ fontSize: 13, color: p().textPrimary }}>
-              立即同步
-            </Text>
-          </View>
-          <View
-            onPress={() => {
-              openMenuTaskId.set(null);
-              store.openEditTaskWizard(props.task());
-            }}
-            style={{ paddingHorizontal: 14, paddingVertical: 8 }}
-          >
-            <Text style={{ fontSize: 13, color: p().textPrimary }}>
-              任务设置
-            </Text>
-          </View>
-          <View
-            onPress={() => {
-              openMenuTaskId.set(null);
-              store.openLogsForTask(taskId);
-            }}
-            style={{ paddingHorizontal: 14, paddingVertical: 8 }}
-          >
-            <Text style={{ fontSize: 13, color: p().textPrimary }}>
-              同步日志
-            </Text>
-          </View>
-          <If
-            when={isConfirmDelete()}
-            else={
+            <If when={isAccountError()}>
               <View
-                onPress={() => confirmDeleteId.set(taskId)}
+                testID={`task-relogin-btn-${taskId}`}
+                onPress={() => {
+                  openMenuTaskId.set(null);
+                  confirmDeleteId.set(null);
+                  const acc =
+                    props.account() ??
+                    store
+                      .accounts()
+                      .find((a) => a.id === props.task().nasAccId) ??
+                    null;
+                  if (acc) {
+                    store.openReloginModal(acc);
+                  } else {
+                    store.openConnectModal();
+                  }
+                }}
                 style={{ paddingHorizontal: 14, paddingVertical: 8 }}
               >
-                <Text style={{ fontSize: 13, color: p().danger }}>删除</Text>
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: "600",
+                    color: p().primary,
+                  }}
+                >
+                  重新登录
+                </Text>
               </View>
-            }
-          >
+            </If>
             <View
+              testID={`task-sync-now-btn-${taskId}`}
               onPress={() => {
                 openMenuTaskId.set(null);
-                confirmDeleteId.set(null);
-                store.deleteTask(taskId);
+                store.runSyncNow(taskId);
               }}
-              style={{
-                paddingHorizontal: 14,
-                paddingVertical: 8,
-                backgroundColor: p().dangerSoft,
-              }}
+              style={{ paddingHorizontal: 14, paddingVertical: 8 }}
             >
-              <Text
-                style={{
-                  fontSize: 13,
-                  fontWeight: "700",
-                  color: p().danger,
-                }}
-              >
-                确认删除
+              <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                立即同步
               </Text>
             </View>
-          </If>
-        </View>
+            <View
+              testID={`task-edit-btn-${taskId}`}
+              onPress={() => {
+                openMenuTaskId.set(null);
+                store.openEditTaskWizard(props.task());
+              }}
+              style={{ paddingHorizontal: 14, paddingVertical: 8 }}
+            >
+              <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                任务设置
+              </Text>
+            </View>
+            <View
+              testID={`task-logs-btn-${taskId}`}
+              onPress={() => {
+                openMenuTaskId.set(null);
+                store.openLogsForTask(taskId);
+              }}
+              style={{ paddingHorizontal: 14, paddingVertical: 8 }}
+            >
+              <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                同步日志
+              </Text>
+            </View>
+            <If
+              when={isConfirmDelete()}
+              else={
+                <View
+                  testID={`task-delete-btn-${taskId}`}
+                  onPress={() => confirmDeleteId.set(taskId)}
+                  style={{ paddingHorizontal: 14, paddingVertical: 8 }}
+                >
+                  <Text style={{ fontSize: 13, color: p().danger }}>删除</Text>
+                </View>
+              }
+            >
+              <View
+                testID={`task-confirm-delete-btn-${taskId}`}
+                onPress={() => {
+                  openMenuTaskId.set(null);
+                  confirmDeleteId.set(null);
+                  store.deleteTask(taskId);
+                }}
+                style={{
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  backgroundColor: p().dangerSoft,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: "700",
+                    color: p().danger,
+                  }}
+                >
+                  确认删除
+                </Text>
+              </View>
+            </If>
+          </View>
+        </Overlay>
       </If>
     </View>
   );
@@ -458,6 +520,7 @@ function DeviceGroupSection(props: DeviceGroupSectionProps) {
   const nasName = computed(() => props.group().nasName);
   const connLabel = computed(() => props.group().connLabel);
   const endpoint = computed(() => props.group().endpoint);
+  const groupAccount = computed(() => props.group().account);
   const groupTasks = computed(() => props.group().tasks);
 
   return (
@@ -511,6 +574,7 @@ function DeviceGroupSection(props: DeviceGroupSectionProps) {
           {(task) => (
             <TaskCard
               task={task}
+              account={groupAccount}
               store={store}
               openMenuTaskId={openMenuTaskId}
               confirmDeleteId={confirmDeleteId}
