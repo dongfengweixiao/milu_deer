@@ -9,7 +9,7 @@ mod run_sync_cycle;
 
 pub use connect_nas::{
     BrowseRemoteDirsUseCase, ConnectNasUseCase, CreateRemoteDirUseCase, DeleteNasAccountUseCase,
-    DiscoverLanDevicesUseCase, ProbeNasServerUseCase,
+    DiscoverLanDevicesUseCase, ProbeNasServerUseCase, RefreshNasTokenUseCase,
 };
 pub use get_counter::GetCounterUseCase;
 pub use increment_counter::IncrementCounterUseCase;

@@ -21,6 +21,14 @@ pub struct NasLoginSession {
     pub storage_pools: Vec<StoragePoolInfo>,
 }
 
+/// Refreshed short-lived session token obtained via `user.tokenLogin` using `long_token`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefreshedNasToken {
+    pub token: String,
+    pub long_token: Option<String>,
+    pub back_id: String,
+}
+
 /// Active ECDH-authenticated file transfer session against the 飞牛同步 server (`/sync/*`).
 pub trait SyncTransferSession: Send {
     /// Recursively lists the remote NAS sync tree via `POST /sync/travel`.
@@ -67,6 +75,10 @@ pub trait NasGateway: Send + Sync {
         username: &str,
         password: &str,
     ) -> Result<NasLoginSession, DomainError>;
+
+    /// Exchanges a persisted `long_token` (+ HMAC `secret`) for a fresh short-lived `token`
+    /// via `user.tokenLogin` without prompting the user for a password again.
+    fn refresh_token(&self, account: &NasAccount) -> Result<RefreshedNasToken, DomainError>;
 
     /// Scans the local LAN subnet for fnOS servers exposing port 5666 + `/trimfn`.
     fn discover_lan_devices(&self) -> Result<Vec<DiscoveredDevice>, DomainError>;

@@ -902,7 +902,14 @@ impl FnosSyncSession {
             .cloned()
             .unwrap_or_default();
         let text = String::from_utf8_lossy(body).trim().to_owned();
-        if status == 401 || status == 403 {
+        let x_res_lower = x_res.to_ascii_lowercase();
+        let text_lower = text.to_ascii_lowercase();
+        if status == 401
+            || status == 403
+            || x_res_lower.contains("invalidtoken")
+            || x_res_lower.contains("invalid_token")
+            || text_lower.contains("invalid token")
+        {
             return DomainError::Authentication(format!(
                 "NAS 同步鉴权失败 ({op} HTTP {status} {x_res} {text})，请重新登录 NAS"
             ));

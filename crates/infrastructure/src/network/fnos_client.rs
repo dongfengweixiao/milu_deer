@@ -17,7 +17,7 @@ use milu_deer_domain::entities::{
 };
 use crate::network::sync_protocol::FnosSyncSession;
 use milu_deer_domain::errors::DomainError;
-use milu_deer_domain::ports::{NasGateway, NasLoginSession, SyncTransferSession};
+use milu_deer_domain::ports::{NasGateway, NasLoginSession, RefreshedNasToken, SyncTransferSession};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{
@@ -758,6 +758,91 @@ impl NasGateway for FnosNasGateway {
                     storage_pools,
                 })
             })
+    }
+
+    fn refresh_token(&self, account: &NasAccount) -> Result<RefreshedNasToken, DomainError> {
+        let host = account.host.clone();
+        let port = account.port;
+        let use_https = account.use_https;
+        let long_token = account.long_token.clone();
+        let secret = account.secret.clone();
+        let prev_back_id = account.back_id.clone();
+
+        if long_token.trim().is_empty() || secret.trim().is_empty() {
+            return Err(DomainError::Authentication(
+                "缺少长效登录凭证，请重新登录 NAS".into(),
+            ));
+        }
+
+        self.rt.block_on(async move {
+            let mut ws = connect_ws(&host, port, use_https)
+                .await
+                .map_err(DomainError::Network)?;
+
+            // Step 1: util.getSI
+            let reqid1 = next_reqid("0000000000000000");
+            let si_req = json!({ "reqid": reqid1, "req": "util.getSI" }).to_string();
+            let si_resp = ws_send_and_wait(&mut ws, &reqid1, si_req)
+                .await
+                .map_err(DomainError::Network)?;
+            let si = si_resp
+                .get("si")
+                .and_then(Value::as_str)
+                .ok_or_else(|| DomainError::Network("刷新凭证失败：缺少会话 ID".into()))?
+                .to_owned();
+
+            // Step 2: HMAC-SHA256 signed `user.tokenLogin` (`fn-sync-client.exe` 0xae1591..0xae1edf)
+            let reqid2 = next_reqid("0000000000000000");
+            let payload = json!({
+                "reqid": reqid2,
+                "req": "user.tokenLogin",
+                "si": si,
+                "token": long_token,
+                "deviceType": "PC",
+                "deviceName": "MiluDeer-Windows",
+            })
+            .to_string();
+            let signed = sign_fnos_ws_frame(&secret, &payload);
+            let resp = ws_send_and_wait(&mut ws, &reqid2, signed)
+                .await
+                .map_err(DomainError::Network)?;
+            let _ = ws.close(None).await;
+
+            if resp.get("result").and_then(Value::as_str) != Some("succ") {
+                let errno = resp.get("errno").and_then(Value::as_i64).unwrap_or(0);
+                return Err(DomainError::Authentication(format!(
+                    "长效登录凭证已失效 (errno={errno})，请重新登录 NAS"
+                )));
+            }
+
+            let new_token = resp
+                .get("token")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            if new_token.is_empty() {
+                return Err(DomainError::Authentication(
+                    "刷新登录凭证失败：未返回新的访问令牌".into(),
+                ));
+            }
+            let new_long_token = resp
+                .get("longToken")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .map(ToOwned::to_owned);
+            let new_back_id = resp
+                .get("backId")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .map(ToOwned::to_owned)
+                .unwrap_or(prev_back_id);
+
+            Ok(RefreshedNasToken {
+                token: new_token,
+                long_token: new_long_token,
+                back_id: new_back_id,
+            })
+        })
     }
 
     fn discover_lan_devices(&self) -> Result<Vec<DiscoveredDevice>, DomainError> {

@@ -1,7 +1,7 @@
 use milu_deer_application::dto::{CreateTaskInput, UpdateTaskInput};
 use milu_deer_application::use_cases::{
-    CreateTaskUseCase, ManageLogsUseCase, ManageSettingsUseCase, MutateTaskStateUseCase,
-    RunSyncCycleUseCase, UpdateTaskUseCase,
+    BrowseRemoteDirsUseCase, CreateTaskUseCase, ManageLogsUseCase, ManageSettingsUseCase,
+    MutateTaskStateUseCase, RunSyncCycleUseCase, UpdateTaskUseCase,
 };
 use milu_deer_domain::entities::{
     AddressSpec, AppSettings, ConnectionType, DiscoveredDevice, FilterRule, LogQueryFilter,
@@ -9,7 +9,9 @@ use milu_deer_domain::entities::{
     parse_fnos_address,
 };
 use milu_deer_domain::errors::DomainError;
-use milu_deer_domain::ports::{NasGateway, NasLoginSession, SyncRepository, SyncTransferSession};
+use milu_deer_domain::ports::{
+    NasGateway, NasLoginSession, RefreshedNasToken, SyncRepository, SyncTransferSession,
+};
 use milu_deer_infrastructure::fs::{StdLocalFileSystem, load_env_prefill};
 use milu_deer_infrastructure::network::FnosNasGateway;
 use milu_deer_infrastructure::repositories::JsonSyncRepository;
@@ -56,6 +58,7 @@ impl FakeDiskNasGateway {
 struct FakeSyncSession {
     remote_root_dir: PathBuf,
     remote_prefix: String,
+    reject_auth: bool,
 }
 
 impl FakeSyncSession {
@@ -119,6 +122,11 @@ impl FakeSyncSession {
 
 impl SyncTransferSession for FakeSyncSession {
     fn travel_tree(&mut self, _remote_root: &str) -> Result<Vec<RemoteSyncEntry>, DomainError> {
+        if self.reject_auth {
+            return Err(DomainError::Authentication(
+                "NAS 同步鉴权失败 (/sync/travel HTTP 401)".into(),
+            ));
+        }
         let mut out = Vec::new();
         if self.remote_root_dir.is_dir() {
             self.walk_remote(&self.remote_root_dir, &mut out)?;
@@ -229,23 +237,48 @@ impl NasGateway for FakeDiskNasGateway {
         })
     }
 
+    fn refresh_token(&self, account: &NasAccount) -> Result<RefreshedNasToken, DomainError> {
+        if account.long_token == "REVOKED_LONG_TOKEN" {
+            return Err(DomainError::Authentication(
+                "长效登录凭证已失效 (errno=135168)，请重新登录 NAS".into(),
+            ));
+        }
+        Ok(RefreshedNasToken {
+            token: "FRESH_TOKEN".into(),
+            long_token: None,
+            back_id: "00000000000000ff".into(),
+        })
+    }
+
     fn discover_lan_devices(&self) -> Result<Vec<DiscoveredDevice>, DomainError> {
         Ok(vec![])
     }
 
     fn list_remote_entries(
         &self,
-        _account: &NasAccount,
+        account: &NasAccount,
         _path: Option<&str>,
         _is_team: bool,
     ) -> Result<Vec<RemoteDirEntry>, DomainError> {
-        Ok(vec![])
+        if account.token == "EXPIRED_TOKEN" {
+            return Err(DomainError::Authentication("用户登录信息失效".into()));
+        }
+        Ok(vec![RemoteDirEntry {
+            name: "work".into(),
+            path: "vol1/1000/work".into(),
+            is_dir: true,
+            size: 0,
+            mtime: 100,
+            volume: 1,
+            is_team: false,
+        }])
     }
 
     fn create_remote_dir(&self, _account: &NasAccount, path: &str) -> Result<(), DomainError> {
         let session = FakeSyncSession {
             remote_root_dir: self.remote_root_dir.clone(),
             remote_prefix: self.remote_prefix.clone(),
+            reject_auth: false,
         };
         let p = session.resolve_path(path);
         fs::create_dir_all(p).map_err(|e| DomainError::FileSystem(e.to_string()))
@@ -253,12 +286,13 @@ impl NasGateway for FakeDiskNasGateway {
 
     fn open_sync_session(
         &self,
-        _account: &NasAccount,
+        account: &NasAccount,
         _watch_root: &str,
     ) -> Result<Box<dyn SyncTransferSession>, DomainError> {
         Ok(Box::new(FakeSyncSession {
             remote_root_dir: self.remote_root_dir.clone(),
             remote_prefix: self.remote_prefix.clone(),
+            reject_auth: account.token == "EXPIRED_TOKEN",
         }))
     }
 }
@@ -985,4 +1019,184 @@ fn live_fnos_https_5667_chinese_path_and_5mb_file_transfer() {
     assert_eq!(r2.error_count, 0, "5MB HTTPS Chinese download failed: {}", r2.summary);
     assert_eq!(r2.downloaded_count, 1);
     assert_eq!(fs::read(local_dn.join("all.pdf")).unwrap(), payload);
+}
+
+#[test]
+fn expired_token_auto_refreshes_and_recovers_account_error() {
+    let repo = JsonSyncRepository::in_memory();
+    let local_fs = StdLocalFileSystem;
+    let mut account = seed_mock_account(&repo);
+    account.token = "EXPIRED_TOKEN".into();
+    account.long_token = "VALID_LONG_TOKEN".into();
+    account = repo.save_account(account).unwrap();
+
+    let local_dir = unique_temp_dir("milu_refresh_local");
+    let remote_dir = unique_temp_dir("milu_refresh_remote");
+    fs::write(local_dir.join("after_12h.txt"), b"synced after refresh").unwrap();
+
+    let mut task = CreateTaskUseCase::new(&repo, &local_fs)
+        .execute(CreateTaskInput {
+            nas_acc_id: account.id,
+            name: "刷新测试".into(),
+            mode: SyncMode::TwoWay,
+            nas_path: "vol1/1000/refresh".into(),
+            pc_path: local_dir.to_string_lossy().to_string(),
+            open_cloud: false,
+            open_mirror: false,
+            filter_rule: FilterRule::default(),
+            selective_paths: vec![],
+        })
+        .unwrap();
+    // Simulate a task already stuck in AccountError from before the fix
+    task.status = TaskStatus::AccountError;
+    task.last_error = Some("NAS 同步鉴权失败 (HTTP 401)".into());
+    repo.save_task(task.clone()).unwrap();
+
+    let gw = FakeDiskNasGateway::new(remote_dir.clone(), "vol1/1000/refresh");
+
+    // 1) BrowseRemoteDirsUseCase auto-refreshes expired token and recovers sibling AccountError task
+    let entries = BrowseRemoteDirsUseCase::new(&gw, &repo)
+        .execute(account.id, None, false)
+        .unwrap();
+    assert_eq!(entries.len(), 1);
+    let updated_acc = repo.get_account(account.id).unwrap().unwrap();
+    assert_eq!(updated_acc.token, "FRESH_TOKEN");
+    assert_eq!(updated_acc.back_id, "00000000000000ff");
+    let recovered_task = repo.get_task(task.id).unwrap().unwrap();
+    assert_eq!(recovered_task.status, TaskStatus::Idle);
+
+    // 2) Simulate another 12h expiry right before RunSyncCycleUseCase -> auto-refreshes & syncs!
+    let mut exp_acc = updated_acc;
+    exp_acc.token = "EXPIRED_TOKEN".into();
+    repo.save_account(exp_acc).unwrap();
+
+    let report = RunSyncCycleUseCase::new(&gw, &repo, &local_fs)
+        .execute(task.id)
+        .unwrap();
+    assert_eq!(report.error_count, 0);
+    assert_eq!(report.uploaded_count, 1);
+    assert_eq!(
+        fs::read(remote_dir.join("after_12h.txt")).unwrap(),
+        b"synced after refresh"
+    );
+    assert_eq!(
+        repo.get_account(account.id).unwrap().unwrap().token,
+        "FRESH_TOKEN"
+    );
+
+    // 3) When long_token itself is revoked, RunSyncCycleUseCase marks TaskStatus::AccountError
+    let mut revoked = repo.get_account(account.id).unwrap().unwrap();
+    revoked.token = "EXPIRED_TOKEN".into();
+    revoked.long_token = "REVOKED_LONG_TOKEN".into();
+    repo.save_account(revoked).unwrap();
+
+    let err = RunSyncCycleUseCase::new(&gw, &repo, &local_fs)
+        .execute(task.id)
+        .unwrap_err();
+    assert!(matches!(err, DomainError::Authentication(_)));
+    assert_eq!(
+        repo.get_task(task.id).unwrap().unwrap().status,
+        TaskStatus::AccountError
+    );
+
+    let _ = fs::remove_dir_all(&local_dir);
+    let _ = fs::remove_dir_all(&remote_dir);
+}
+
+#[test]
+fn live_fnos_long_token_refresh_recovers_expired_access_token() {
+    let Some(env) = load_env_prefill() else {
+        return;
+    };
+    let mut spec = parse_fnos_address(&env.url, true).unwrap();
+    spec.use_https = true;
+    spec.port = 5667;
+    spec.raw = format!("https://{}:5667", spec.host);
+
+    let gw = FnosNasGateway::new();
+    let session = gw.login(&spec, &env.username, &env.password).unwrap();
+    assert!(!session.long_token.is_empty(), "expected stay=true login to issue longToken");
+
+    let repo = JsonSyncRepository::in_memory();
+    let local_fs = StdLocalFileSystem;
+    let mut account = repo
+        .save_account(NasAccount {
+            id: 0,
+            nas_id: session.nas_id,
+            uid: session.uid,
+            nas_name: session.nas_name,
+            address: spec.raw,
+            host: spec.host,
+            port: spec.port,
+            use_https: spec.use_https,
+            username: env.username,
+            conn_type: spec.conn_type,
+            token: "EXPIRED_SHORT_TOKEN_AFTER_12H==".into(),
+            long_token: session.long_token,
+            secret: session.secret,
+            back_id: session.back_id,
+            fn_id: session.fn_id,
+            fnos_version: session.fnos_version,
+            os_edition: session.os_edition,
+            sync_app_installed: session.sync_app_installed,
+            connected: true,
+            created_at: 0,
+            updated_at: 0,
+        })
+        .unwrap();
+
+    // 1) BrowseRemoteDirsUseCase encounters invalid short token -> transparently refreshes via user.tokenLogin!
+    let dirs = BrowseRemoteDirsUseCase::new(&gw, &repo)
+        .execute(account.id, None, false)
+        .unwrap();
+    assert!(!dirs.is_empty());
+    account = repo.get_account(account.id).unwrap().unwrap();
+    assert_ne!(account.token, "EXPIRED_SHORT_TOKEN_AFTER_12H==");
+
+    // 2) Create isolated temp folder, expire short token again, and verify RunSyncCycleUseCase recovers live!
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let remote_rel = format!("vol1/{}/milu_refresh_live_{ts}", account.uid);
+    let remote_abs = format!("/{remote_rel}");
+    gw.create_remote_dir(&account, &remote_rel).unwrap();
+
+    let local_dir = unique_temp_dir("milu_live_refresh");
+    fs::write(local_dir.join("recovered.txt"), b"auto refreshed after 12h").unwrap();
+
+    let _cleanup = LiveCleanupGuard {
+        gateway: &gw,
+        account: account.clone(),
+        remote_root: remote_abs,
+        local_dirs: vec![local_dir.clone()],
+    };
+
+    let task = CreateTaskUseCase::new(&repo, &local_fs)
+        .execute(CreateTaskInput {
+            nas_acc_id: account.id,
+            name: "LiveTokenRefresh".into(),
+            mode: SyncMode::UploadOnly,
+            nas_path: remote_rel,
+            pc_path: local_dir.to_string_lossy().to_string(),
+            open_cloud: false,
+            open_mirror: false,
+            filter_rule: FilterRule::default(),
+            selective_paths: vec![],
+        })
+        .unwrap();
+
+    // Deliberately break short token to simulate 12h expiry on /sync/travel
+    let mut expired = repo.get_account(account.id).unwrap().unwrap();
+    expired.token = "EXPIRED_SHORT_TOKEN_FOR_SYNC_TRAVEL==".into();
+    repo.save_account(expired).unwrap();
+
+    let report = RunSyncCycleUseCase::new(&gw, &repo, &local_fs)
+        .execute(task.id)
+        .unwrap();
+    assert_eq!(report.error_count, 0, "live sync after auto-refresh failed: {}", report.summary);
+    assert_eq!(report.uploaded_count, 1);
+
+    let refreshed = repo.get_account(account.id).unwrap().unwrap();
+    assert_ne!(refreshed.token, "EXPIRED_SHORT_TOKEN_FOR_SYNC_TRAVEL==");
 }

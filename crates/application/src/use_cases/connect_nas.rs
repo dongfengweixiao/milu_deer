@@ -150,6 +150,62 @@ impl<'a, G: NasGateway> DiscoverLanDevicesUseCase<'a, G> {
     }
 }
 
+/// Refreshes an expired short-lived NAS access token using the account's persisted
+/// `long_token` + HMAC `secret` (`user.tokenLogin`), persists the new token, and recovers
+/// any sibling tasks stuck in `TaskStatus::AccountError`.
+pub struct RefreshNasTokenUseCase<'a, G: NasGateway, R: SyncRepository> {
+    gateway: &'a G,
+    repo: &'a R,
+}
+
+impl<'a, G: NasGateway, R: SyncRepository> RefreshNasTokenUseCase<'a, G, R> {
+    pub fn new(gateway: &'a G, repo: &'a R) -> Self {
+        Self { gateway, repo }
+    }
+
+    pub fn execute(&self, account: &NasAccount) -> Result<NasAccount, DomainError> {
+        if account.long_token.trim().is_empty() || account.secret.trim().is_empty() {
+            return Err(DomainError::Authentication(
+                "缺少长效登录凭证，请重新登录 NAS".into(),
+            ));
+        }
+
+        let refreshed = self.gateway.refresh_token(account)?;
+        if refreshed.token.trim().is_empty() {
+            return Err(DomainError::Authentication(
+                "刷新登录凭证失败：服务端未返回有效 token".into(),
+            ));
+        }
+
+        let ts = now_ms();
+        let mut updated = account.clone();
+        updated.token = refreshed.token;
+        if let Some(new_long) = refreshed.long_token.filter(|s| !s.trim().is_empty()) {
+            updated.long_token = new_long;
+        }
+        if !refreshed.back_id.trim().is_empty() {
+            updated.back_id = refreshed.back_id;
+        }
+        updated.connected = true;
+        updated.updated_at = ts;
+
+        let saved = self.repo.save_account(updated)?;
+
+        if let Ok(tasks) = self.repo.list_tasks() {
+            for mut task in tasks {
+                if task.nas_acc_id == saved.id && task.status == TaskStatus::AccountError {
+                    task.status = TaskStatus::Idle;
+                    task.last_error = None;
+                    task.updated_at = ts;
+                    let _ = self.repo.save_task(task);
+                }
+            }
+        }
+
+        Ok(saved)
+    }
+}
+
 /// Browses remote NAS directories (`file.lsDir`, `file.ls`, `file.team.lsDir`).
 pub struct BrowseRemoteDirsUseCase<'a, G: NasGateway, R: SyncRepository> {
     gateway: &'a G,
@@ -171,7 +227,15 @@ impl<'a, G: NasGateway, R: SyncRepository> BrowseRemoteDirsUseCase<'a, G, R> {
             .repo
             .get_account(account_id)?
             .ok_or_else(|| DomainError::NotFound("NAS 账户不存在".into()))?;
-        self.gateway.list_remote_entries(&account, path, is_team)
+        match self.gateway.list_remote_entries(&account, path, is_team) {
+            Ok(entries) => Ok(entries),
+            Err(DomainError::Authentication(_)) if !account.long_token.trim().is_empty() => {
+                let refreshed = RefreshNasTokenUseCase::new(self.gateway, self.repo)
+                    .execute(&account)?;
+                self.gateway.list_remote_entries(&refreshed, path, is_team)
+            }
+            Err(err) => Err(err),
+        }
     }
 }
 
@@ -195,6 +259,14 @@ impl<'a, G: NasGateway, R: SyncRepository> CreateRemoteDirUseCase<'a, G, R> {
             .repo
             .get_account(account_id)?
             .ok_or_else(|| DomainError::NotFound("NAS 账户不存在".into()))?;
-        self.gateway.create_remote_dir(&account, clean)
+        match self.gateway.create_remote_dir(&account, clean) {
+            Ok(()) => Ok(()),
+            Err(DomainError::Authentication(_)) if !account.long_token.trim().is_empty() => {
+                let refreshed = RefreshNasTokenUseCase::new(self.gateway, self.repo)
+                    .execute(&account)?;
+                self.gateway.create_remote_dir(&refreshed, clean)
+            }
+            Err(err) => Err(err),
+        }
     }
 }

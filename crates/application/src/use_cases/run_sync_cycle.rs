@@ -1,3 +1,4 @@
+use crate::use_cases::RefreshNasTokenUseCase;
 use milu_deer_domain::entities::{
     LocalFileEntry, LogStatus, RemoteSyncEntry, SyncActionCode, SyncCycleReport, SyncLogEntry,
     SyncMode, SyncedEntryState, TaskStatus, format_conflict_copy_name,
@@ -6,6 +7,10 @@ use milu_deer_domain::errors::DomainError;
 use milu_deer_domain::ports::{LocalFileSystem, NasGateway, SyncRepository, SyncTransferSession};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Proactively refresh fnOS short-lived access tokens after 6 hours (well before their ~12h TTL)
+/// using the long-lived `long_token` via `user.tokenLogin`.
+const PROACTIVE_TOKEN_REFRESH_AGE_MS: i64 = 6 * 3_600 * 1_000;
 
 fn now_ms() -> i64 {
     SystemTime::now()
@@ -190,10 +195,25 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
             ));
         }
 
-        let account = self
+        let mut account = self
             .repo
             .get_account(task.nas_acc_id)?
             .ok_or_else(|| DomainError::NotFound("NAS 账户不存在".into()))?;
+
+        // Proactively renew the short-lived access token when older than 6 hours so long idle
+        // sessions stay authenticated seamlessly without tripping AccountError.
+        let mut refreshed_this_cycle = false;
+        let age_ms = now_ms().saturating_sub(account.updated_at);
+        if account.updated_at > 0
+            && age_ms >= PROACTIVE_TOKEN_REFRESH_AGE_MS
+            && !account.long_token.trim().is_empty()
+        {
+            if let Ok(fresh) = RefreshNasTokenUseCase::new(self.gateway, self.repo).execute(&account)
+            {
+                account = fresh;
+                refreshed_this_cycle = true;
+            }
+        }
 
         let settings = self.repo.get_settings().unwrap_or_default();
         let upload_limit_bps = if settings.global_upload_speed_limit > 0 {
@@ -243,34 +263,61 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                 }
             };
 
-        // 2. Open ECDH /sync/event/register session & travel remote tree recursively
+        // 2. Open ECDH /sync/event/register session & travel remote tree recursively.
+        //    If the NAS rejects `x-user-token` with HTTP 401/403 (short token expired after ~12h),
+        //    transparently exchange `long_token` via `user.tokenLogin` and retry once.
         let remote_root = normalize_remote_root(&task.nas_path);
-        let mut session: Box<dyn SyncTransferSession> =
-            match self.gateway.open_sync_session(&account, &remote_root) {
-                Ok(s) => s,
+        let (mut session, raw_remote_entries): (Box<dyn SyncTransferSession>, Vec<RemoteSyncEntry>) = {
+            let attempt_open_and_travel = |acc: &milu_deer_domain::entities::NasAccount| {
+                let mut sess = self.gateway.open_sync_session(acc, &remote_root)?;
+                let entries = sess.travel_tree(&remote_root)?;
+                Ok::<_, DomainError>((sess, entries))
+            };
+
+            match attempt_open_and_travel(&account) {
+                Ok(pair) => pair,
+                Err(DomainError::Authentication(_))
+                    if !refreshed_this_cycle && !account.long_token.trim().is_empty() =>
+                {
+                    match RefreshNasTokenUseCase::new(self.gateway, self.repo).execute(&account) {
+                        Ok(fresh) => {
+                            account = fresh;
+                            match attempt_open_and_travel(&account) {
+                                Ok(pair) => pair,
+                                Err(err) => {
+                                    task.status = match err {
+                                        DomainError::Authentication(_) => TaskStatus::AccountError,
+                                        _ => TaskStatus::FailedNasDir,
+                                    };
+                                    task.last_error = Some(err.to_string());
+                                    task.updated_at = now_ms();
+                                    let _ = self.repo.save_task(task);
+                                    return Err(err);
+                                }
+                            }
+                        }
+                        Err(refresh_err) => {
+                            task.status = match refresh_err {
+                                DomainError::Authentication(_) => TaskStatus::AccountError,
+                                _ => TaskStatus::Failed,
+                            };
+                            task.last_error = Some(refresh_err.to_string());
+                            task.updated_at = now_ms();
+                            let _ = self.repo.save_task(task);
+                            return Err(refresh_err);
+                        }
+                    }
+                }
                 Err(err) => {
                     task.status = match err {
                         DomainError::Authentication(_) => TaskStatus::AccountError,
-                        _ => TaskStatus::Failed,
+                        _ => TaskStatus::FailedNasDir,
                     };
                     task.last_error = Some(err.to_string());
                     task.updated_at = now_ms();
                     let _ = self.repo.save_task(task);
                     return Err(err);
                 }
-            };
-
-        let raw_remote_entries = match session.travel_tree(&remote_root) {
-            Ok(v) => v,
-            Err(err) => {
-                task.status = match err {
-                    DomainError::Authentication(_) => TaskStatus::AccountError,
-                    _ => TaskStatus::FailedNasDir,
-                };
-                task.last_error = Some(err.to_string());
-                task.updated_at = now_ms();
-                let _ = self.repo.save_task(task);
-                return Err(err);
             }
         };
 
