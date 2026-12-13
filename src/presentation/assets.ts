@@ -1,6 +1,14 @@
 import type { ImageAsset } from "nsh";
 
 import trayIcon from "../../assets/milu_deer_icon.png";
+import brandIcon from "../../assets/milu_deer_badge_icon.png";
+import navTaskBlue from "../../assets/nav/task_blue.svg";
+import navTaskWhite from "../../assets/nav/task_white.svg";
+import navLogBlue from "../../assets/nav/log_blue.svg";
+import navLogWhite from "../../assets/nav/log_white.svg";
+import navSettingBlue from "../../assets/nav/setting_blue.svg";
+import navSettingWhite from "../../assets/nav/setting_white.svg";
+import navAddCircleBlue from "../../assets/nav/add_circle_blue.svg";
 import trayNoTasksLight from "../../assets/tray/no_tasks.svg";
 import trayNoTasksDark from "../../assets/tray/no_tasks_dark.svg";
 import trayCloudIdle from "../../assets/tray/cloud_idle.svg";
@@ -58,6 +66,16 @@ import guideDark2 from "../../assets/guide/guide_dark_2.png";
 export const ASSETS = {
   app: {
     trayIcon,
+    brandIcon,
+  },
+  nav: {
+    taskBlue: navTaskBlue,
+    taskWhite: navTaskWhite,
+    logBlue: navLogBlue,
+    logWhite: navLogWhite,
+    settingBlue: navSettingBlue,
+    settingWhite: navSettingWhite,
+    addCircleBlue: navAddCircleBlue,
   },
   tray: {
     noTasksLight: trayNoTasksLight,

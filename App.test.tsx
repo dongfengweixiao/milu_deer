@@ -111,11 +111,13 @@ test("supports 3-step onboarding or device-grouped tasks, wizard steps, sub-moda
     await app.press("id:close-task-wizard");
   }
 
-  // Verify Mini Bar, Sync Logs, and Settings tabs
-  await app.press("id:sidebar-minibar-btn");
-  expect(app.texts()).toContain("传输与最近完成");
-  await app.press("收起");
+  // Verify sidebar keeps clean original layout without extra utility widgets
+  expect(app.shows("id:sidebar-nas-card")).toBe(false);
+  expect(app.shows("id:sidebar-minibar-btn")).toBe(false);
+  expect(app.shows("id:sidebar-theme-btn")).toBe(false);
+  expect(app.shows("id:sidebar-create-task-btn")).toBe(true);
 
+  // Verify Sync Logs and Settings tabs
   await app.press("id:nav-log");
   expect(app.texts()).toContain("导出日志文件");
 

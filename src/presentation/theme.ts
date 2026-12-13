@@ -22,8 +22,8 @@ export interface ThemePalette {
 }
 
 export const LIGHT_THEME: ThemePalette = {
-  canvas: "#F5F7FA",
-  sidebarBg: "#EFF2F7",
+  canvas: "#FFFFFF",
+  sidebarBg: "#F3F5FA",
   surface: "#FFFFFF",
   surfaceAlt: "#F7F9FC",
   surfaceHover: "#EEF3FB",
