@@ -1,4 +1,4 @@
-use milu_deer_domain::entities::AppSettings;
+use milu_deer_domain::entities::{AppSettings, UPDATE_CHECK_ENABLED};
 use milu_deer_domain::errors::DomainError;
 use milu_deer_domain::ports::SyncRepository;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -13,10 +13,13 @@ impl<'a, R: SyncRepository> ManageSettingsUseCase<'a, R> {
     }
 
     pub fn get(&self) -> Result<AppSettings, DomainError> {
-        self.repo.get_settings()
+        let mut settings = self.repo.get_settings()?;
+        settings.apply_update_check_policy(UPDATE_CHECK_ENABLED);
+        Ok(settings)
     }
 
-    pub fn update(&self, settings: AppSettings) -> Result<AppSettings, DomainError> {
+    pub fn update(&self, mut settings: AppSettings) -> Result<AppSettings, DomainError> {
+        settings.apply_update_check_policy(UPDATE_CHECK_ENABLED);
         settings.validate()?;
         let saved = self.repo.save_settings(settings)?;
         let now_ms = SystemTime::now()

@@ -1,4 +1,4 @@
-import { Image, Scroll, signal, Text, View } from "nsh";
+import { Image, Scroll, signal, Text, View, type Accessor } from "nsh";
 import { Input, Switch } from "nsh/base";
 import { ASSETS } from "../assets";
 import type { SyncStore } from "../state/createSyncStore";
@@ -33,6 +33,77 @@ function formatLogDayLabel(days: number): string {
   const matched = LOG_DAY_OPTIONS.find((o) => o.value === days);
   if (matched) return matched.label;
   return `${days} 天`;
+}
+
+interface SettingSwitchRowProps {
+  testID: string;
+  label: string;
+  desc: string;
+  value: Accessor<boolean>;
+  darkMode: Accessor<boolean>;
+  showDivider: boolean;
+  onChange: (checked: boolean) => void;
+}
+
+function SettingSwitchRow(props: SettingSwitchRowProps) {
+  const p = () => getPalette(props.darkMode());
+
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        paddingVertical: 6,
+        borderBottomWidth: props.showDivider ? 1 : 0,
+        borderBottomColor: p().border,
+      }}
+    >
+      <View style={{ gap: 2 }}>
+        <Text
+          style={{
+            fontSize: 13,
+            fontWeight: "600",
+            color: p().textPrimary,
+          }}
+        >
+          {props.label}
+        </Text>
+        <Text style={{ fontSize: 11, color: p().textMuted }}>
+          {props.desc}
+        </Text>
+      </View>
+      <Switch
+        testID={props.testID}
+        checked={props.value()}
+        accessibilityLabel={props.label}
+        hitSlop={6}
+        onChange={(e) => props.onChange(e.checked)}
+        style={{ cursor: "pointer" }}
+        trackStyle={{
+          width: 40,
+          height: 22,
+          borderRadius: 11,
+          padding: 2,
+          flexDirection: "row",
+          alignItems: "center",
+          backgroundColor: props.value() ? p().primary : p().borderStrong,
+          transitionProperty: "background-color",
+          transitionDuration: 150,
+        }}
+        thumbStyle={{
+          width: 18,
+          height: 18,
+          borderRadius: 9,
+          backgroundColor: "#FFFFFF",
+          boxShadow: [{ x: 0, y: 1, blur: 2, color: "rgba(0, 0, 0, 0.22)" }],
+          transform: [{ translateX: props.value() ? 18 : 0 }],
+          transitionProperty: "transform",
+          transitionDuration: 150,
+        }}
+      />
+    </View>
+  );
 }
 
 export function SettingsPage(props: SettingsPageProps) {
@@ -81,7 +152,7 @@ export function SettingsPage(props: SettingsPageProps) {
 
     store.updateSettings({
       autoStart: autoStart(),
-      autoUpdate: autoUpdate(),
+      autoUpdate: store.updateCheckEnabled() ? autoUpdate() : false,
       language: store.settings().language,
       darkMode: store.darkMode(),
       logSaveDay: days,
@@ -174,88 +245,39 @@ export function SettingsPage(props: SettingsPageProps) {
               常规设置
             </Text>
 
-            {[
-              {
-                testID: "settings-switch-auto-start",
-                label: "开机时自动启动",
-                desc: "登录系统后自动在后台启动同步服务",
-                value: autoStart,
-                onChange: (checked: boolean) => autoStart.set(checked),
-              },
-              {
-                testID: "settings-switch-auto-update",
-                label: "有新版本时自动更新",
-                desc: "后台检测 Milu Deer 新版本并提示升级",
-                value: autoUpdate,
-                onChange: (checked: boolean) => autoUpdate.set(checked),
-              },
-              {
-                testID: "settings-switch-dark-mode",
-                label: "深色外观模式",
-                desc: "切换浅色 / 深色界面主题",
-                value: store.darkMode,
-                onChange: (checked: boolean) => {
-                  if (checked !== store.darkMode()) {
-                    store.toggleDarkMode();
-                  }
-                },
-              },
-            ].map((row, idx, list) => (
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  paddingVertical: 6,
-                  borderBottomWidth: idx < list.length - 1 ? 1 : 0,
-                  borderBottomColor: p().border,
-                }}
-              >
-                <View style={{ gap: 2 }}>
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      fontWeight: "600",
-                      color: p().textPrimary,
-                    }}
-                  >
-                    {row.label}
-                  </Text>
-                  <Text style={{ fontSize: 11, color: p().textMuted }}>
-                    {row.desc}
-                  </Text>
-                </View>
-                <Switch
-                  testID={row.testID}
-                  checked={row.value()}
-                  accessibilityLabel={row.label}
-                  hitSlop={6}
-                  onChange={(e) => row.onChange(e.checked)}
-                  style={{ cursor: "pointer" }}
-                  trackStyle={{
-                    width: 40,
-                    height: 22,
-                    borderRadius: 11,
-                    padding: 2,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    backgroundColor: row.value() ? p().primary : p().borderStrong,
-                    transitionProperty: "background-color",
-                    transitionDuration: 150,
-                  }}
-                  thumbStyle={{
-                    width: 18,
-                    height: 18,
-                    borderRadius: 9,
-                    backgroundColor: "#FFFFFF",
-                    boxShadow: [{ x: 0, y: 1, blur: 2, color: "rgba(0, 0, 0, 0.22)" }],
-                    transform: [{ translateX: row.value() ? 18 : 0 }],
-                    transitionProperty: "transform",
-                    transitionDuration: 150,
-                  }}
-                />
-              </View>
-            ))}
+            <SettingSwitchRow
+              testID="settings-switch-auto-start"
+              label="开机时自动启动"
+              desc="登录系统后自动在后台启动同步服务"
+              value={autoStart}
+              darkMode={store.darkMode}
+              showDivider={true}
+              onChange={(checked) => autoStart.set(checked)}
+            />
+            {store.updateCheckEnabled() ? (
+              <SettingSwitchRow
+                testID="settings-switch-auto-update"
+                label="有新版本时自动更新"
+                desc="后台检测 Milu Deer 新版本并提示升级"
+                value={autoUpdate}
+                darkMode={store.darkMode}
+                showDivider={true}
+                onChange={(checked) => autoUpdate.set(checked)}
+              />
+            ) : null}
+            <SettingSwitchRow
+              testID="settings-switch-dark-mode"
+              label="深色外观模式"
+              desc="切换浅色 / 深色界面主题"
+              value={store.darkMode}
+              darkMode={store.darkMode}
+              showDivider={false}
+              onChange={(checked) => {
+                if (checked !== store.darkMode()) {
+                  store.toggleDarkMode();
+                }
+              }}
+            />
           </View>
 
           {/* Sync Log Cleanup Rules (matches original stacked checkbox + 200px Select rows) */}
@@ -862,8 +884,9 @@ export function SettingsPage(props: SettingsPageProps) {
             )}
           </View>
 
-          {/* Version Info */}
+          {/* Version Info / About */}
           <View
+            testID="settings-version-card"
             style={{
               backgroundColor: p().surface,
               borderRadius: 12,
@@ -877,39 +900,43 @@ export function SettingsPage(props: SettingsPageProps) {
           >
             <View style={{ gap: 2 }}>
               <Text
+                testID="settings-version-card-title"
                 style={{
                   fontSize: 14,
                   fontWeight: "700",
                   color: p().textPrimary,
                 }}
               >
-                版本更新
+                {store.updateCheckEnabled() ? "版本更新" : "关于"}
               </Text>
               <Text style={{ fontSize: 12, color: p().textMuted }}>
                 {`当前版本：Milu Deer v${store.appVersion()} (Rust + NSH Clean Architecture)`}
               </Text>
             </View>
-            <View
-              onPress={() => store.showToast("info", "当前已经是最新版本")}
-              style={{
-                paddingHorizontal: 12,
-                paddingVertical: 7,
-                borderRadius: 8,
-                backgroundColor: p().surfaceAlt,
-                borderWidth: 1,
-                borderColor: p().borderStrong,
-              }}
-            >
-              <Text
+            {store.updateCheckEnabled() ? (
+              <View
+                testID="btn-check-update"
+                onPress={() => store.showToast("info", "当前已经是最新版本")}
                 style={{
-                  fontSize: 12,
-                  fontWeight: "600",
-                  color: p().textPrimary,
+                  paddingHorizontal: 12,
+                  paddingVertical: 7,
+                  borderRadius: 8,
+                  backgroundColor: p().surfaceAlt,
+                  borderWidth: 1,
+                  borderColor: p().borderStrong,
                 }}
               >
-                检查更新
-              </Text>
-            </View>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "600",
+                    color: p().textPrimary,
+                  }}
+                >
+                  检查更新
+                </Text>
+              </View>
+            ) : null}
           </View>
         </View>
       </Scroll>

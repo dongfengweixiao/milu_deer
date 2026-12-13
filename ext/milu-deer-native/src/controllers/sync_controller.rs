@@ -464,6 +464,7 @@ impl SyncController {
                     },
                     "envPrefill": env_prefill,
                     "appVersion": env!("CARGO_PKG_VERSION"),
+                    "updateCheckEnabled": snap.update_check_enabled,
                 }))
             }
             Err(e) => err_json(e),

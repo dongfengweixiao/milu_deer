@@ -332,3 +332,32 @@ fn diagnostic_tracing_creates_rolling_log_file() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn settings_and_bootstrap_respect_compile_time_update_check_switch() {
+    use milu_deer_application::use_cases::{GetBootstrapUseCase, ManageSettingsUseCase};
+    use milu_deer_domain::entities::UPDATE_CHECK_ENABLED;
+
+    let root = temp_root("milu_update_check_switch");
+    let paths = AppPaths::from_root(&root);
+    let key_store: Arc<dyn MasterKeyStore> =
+        Arc::new(InMemoryMasterKeyStore::with_fixed_key([0x33; 32]));
+    let repo = SqliteSyncRepository::open_with_paths(&paths, key_store).unwrap();
+
+    let saved = ManageSettingsUseCase::new(&repo)
+        .update(AppSettings {
+            auto_update: true,
+            ..AppSettings::default()
+        })
+        .unwrap();
+    assert_eq!(saved.auto_update, UPDATE_CHECK_ENABLED);
+
+    let loaded = ManageSettingsUseCase::new(&repo).get().unwrap();
+    assert_eq!(loaded.auto_update, UPDATE_CHECK_ENABLED);
+
+    let snap = GetBootstrapUseCase::new(&repo).execute().unwrap();
+    assert_eq!(snap.update_check_enabled, UPDATE_CHECK_ENABLED);
+    assert_eq!(snap.settings.auto_update, UPDATE_CHECK_ENABLED);
+
+    let _ = fs::remove_dir_all(&root);
+}

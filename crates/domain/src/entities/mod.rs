@@ -10,7 +10,10 @@ pub use account::{
     TEAM_FOLDER_SEGMENT, is_private_host, parse_fnos_address,
 };
 pub use counter::Counter;
-pub use settings::{AppSettings, DEFAULT_LOG_SAVE_DAY, DEFAULT_LOG_SAVE_SIZE, UNLIMITED_SPEED};
+pub use settings::{
+    AppSettings, DEFAULT_LOG_SAVE_DAY, DEFAULT_LOG_SAVE_SIZE, UNLIMITED_SPEED,
+    UPDATE_CHECK_ENABLED,
+};
 pub use sync_log::{LogQueryFilter, LogStatus, SyncActionCode, SyncLogEntry};
 pub use sync_task::{
     CONFLICT_COPY_MARKER, DEFAULT_IGNORE_EXTS, DEFAULT_SIZE_LOWER_BOUND_BYTES,

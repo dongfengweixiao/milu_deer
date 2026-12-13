@@ -43,6 +43,7 @@ export interface SyncStore {
   readonly summary: Accessor<DashboardSummaryDto>;
   readonly envPrefill: Accessor<EnvPrefillDto | null>;
   readonly appVersion: Accessor<string>;
+  readonly updateCheckEnabled: Accessor<boolean>;
   readonly darkMode: Accessor<boolean>;
   readonly busy: Accessor<boolean>;
   readonly toast: Accessor<ToastMessage | null>;
@@ -138,6 +139,7 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
   const summary = signal<DashboardSummaryDto>(DEFAULT_SUMMARY);
   const envPrefill = signal<EnvPrefillDto | null>(null);
   const appVersion = signal<string>("0.1.0");
+  const updateCheckEnabled = signal<boolean>(true);
   const darkMode = signal<boolean>(true);
   const busy = signal<boolean>(false);
   const toast = signal<ToastMessage | null>(null);
@@ -202,6 +204,10 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
           if (appVersion() !== nextVersion) {
             appVersion.set(nextVersion);
           }
+          const nextUpdateCheckEnabled = d.updateCheckEnabled ?? true;
+          if (updateCheckEnabled() !== nextUpdateCheckEnabled) {
+            updateCheckEnabled.set(nextUpdateCheckEnabled);
+          }
 
           const curSel = selectedAccountId();
           if (curSel !== null && !d.accounts.some((a) => a.id === curSel)) {
@@ -244,6 +250,7 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     summary,
     envPrefill,
     appVersion,
+    updateCheckEnabled,
     darkMode,
     busy,
     toast,

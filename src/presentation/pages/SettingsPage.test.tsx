@@ -58,7 +58,47 @@ test("SettingsPage general options use Switch controls and toggle accurately", a
     "autoStart=true,autoUpdate=true,darkMode=false;uiDark=false",
   );
 
+  // Bottom card shows "版本更新" and "检查更新" when update checking is enabled
+  expect(app.shows("id:settings-version-card")).toBe(true);
+  expect(app.texts()).toContain("版本更新");
+  expect(app.texts()).not.toContain("关于");
+  expect(app.shows("id:btn-check-update")).toBe(true);
+  expect(app.texts()).toContain("检查更新");
+
   // Toggling 开机时自动启动 back off -> false
   await app.press("id:settings-switch-auto-start");
   expect(app.accessibility("id:settings-switch-auto-start")?.checked).toBe("false");
+});
+
+test("SettingsPage hides auto-update and check-update UI when update checking is disabled at build time", async () => {
+  const app = await open("./__fixtures__/SettingsPageHarness.tsx", {
+    platform: "windows",
+    width: 960,
+    height: 660,
+    host: {
+      params: { updateCheckEnabled: false },
+    },
+  });
+
+  expect(app.shows("id:settings-page")).toBe(true);
+
+  // "有新版本时自动更新" switch is hidden; the other two switches remain
+  expect(app.shows("id:settings-switch-auto-start")).toBe(true);
+  expect(app.shows("id:settings-switch-auto-update")).toBe(false);
+  expect(app.shows("id:settings-switch-dark-mode")).toBe(true);
+  expect(app.texts()).not.toContain("有新版本时自动更新");
+
+  // Bottom card title becomes "关于" and hides "检查更新" button
+  expect(app.shows("id:settings-version-card")).toBe(true);
+  expect(app.texts()).toContain("关于");
+  expect(app.texts()).not.toContain("版本更新");
+  expect(app.shows("id:btn-check-update")).toBe(false);
+  expect(app.texts()).not.toContain("检查更新");
+
+  // Saving settings keeps autoUpdate=false
+  await app.press("id:settings-switch-auto-start");
+  await app.press("id:btn-save-settings");
+  expect(app.accessibility("id:settings-harness-telemetry")?.label).toBe(
+    "autoStart=true,autoUpdate=false,darkMode=true;uiDark=true",
+  );
 });

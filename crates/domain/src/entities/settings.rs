@@ -4,6 +4,16 @@ pub const DEFAULT_LOG_SAVE_DAY: u32 = 360;
 pub const DEFAULT_LOG_SAVE_SIZE: u64 = 1_000_000;
 pub const UNLIMITED_SPEED: i64 = -1;
 
+/// Compile-time switch controlling whether in-app update checking is enabled.
+///
+/// For packages distributed through system repositories (e.g., pacman, apt) or app stores
+/// where updates are managed externally, disable this at compile time via either:
+/// - Cargo feature flags: `--no-default-features` (omitting `update-check`), or
+/// - Build-time environment variables: `MILU_DEER_DISABLE_UPDATE_CHECK=1`
+///   (or `MILU_DEER_ENABLE_UPDATE_CHECK=0`).
+pub const UPDATE_CHECK_ENABLED: bool =
+    cfg!(feature = "update-check") && !cfg!(milu_disable_update_check);
+
 /// Global application settings persisted in `system_table`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppSettings {
@@ -35,6 +45,13 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
+    /// Forces `auto_update` off whenever in-app update checking is disabled.
+    pub fn apply_update_check_policy(&mut self, update_check_enabled: bool) {
+        if !update_check_enabled {
+            self.auto_update = false;
+        }
+    }
+
     pub fn validate(&self) -> Result<(), DomainError> {
         if self.log_save_day > 9999 {
             return Err(DomainError::Validation(
@@ -58,5 +75,31 @@ impl AppSettings {
             ));
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compile_time_update_check_switch_matches_cfg() {
+        assert_eq!(
+            UPDATE_CHECK_ENABLED,
+            cfg!(feature = "update-check") && !cfg!(milu_disable_update_check)
+        );
+    }
+
+    #[test]
+    fn update_check_policy_disables_auto_update_when_turned_off() {
+        let mut settings = AppSettings {
+            auto_update: true,
+            ..AppSettings::default()
+        };
+        settings.apply_update_check_policy(true);
+        assert!(settings.auto_update);
+
+        settings.apply_update_check_policy(false);
+        assert!(!settings.auto_update);
     }
 }

@@ -152,6 +152,7 @@ export interface BootstrapDto {
   summary: DashboardSummaryDto;
   envPrefill: EnvPrefillDto | null;
   appVersion: string;
+  updateCheckEnabled?: boolean;
 }
 
 export interface SyncCycleReportDto {

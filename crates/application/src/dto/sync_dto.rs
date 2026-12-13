@@ -48,6 +48,7 @@ pub struct BootstrapSnapshot {
     pub recent_logs: Vec<SyncLogEntry>,
     pub settings: AppSettings,
     pub summary: DashboardSummary,
+    pub update_check_enabled: bool,
 }
 
 pub fn compute_dashboard_summary(

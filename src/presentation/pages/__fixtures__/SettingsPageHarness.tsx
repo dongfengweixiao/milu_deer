@@ -1,4 +1,4 @@
-import { mount, signal, View } from "nsh";
+import { host, mount, signal, View } from "nsh";
 import { Window } from "nsh/desktop";
 import type {
   AppSettingsDto,
@@ -8,7 +8,10 @@ import type {
 import { createSyncStore } from "../../state/createSyncStore";
 import { SettingsPage } from "../SettingsPage";
 
-function createSettingsHarnessGateway(onSaved: (next: AppSettingsDto) => void): SyncGateway {
+function createSettingsHarnessGateway(
+  updateCheckEnabled: boolean,
+  onSaved: (next: AppSettingsDto) => void,
+): SyncGateway {
   let settings: AppSettingsDto = {
     autoStart: false,
     autoUpdate: false,
@@ -40,6 +43,7 @@ function createSettingsHarnessGateway(onSaved: (next: AppSettingsDto) => void): 
         },
         envPrefill: null,
         appVersion: "0.1.0",
+        updateCheckEnabled,
       }),
     ) as BootstrapDto;
 
@@ -72,8 +76,9 @@ function createSettingsHarnessGateway(onSaved: (next: AppSettingsDto) => void): 
 }
 
 function SettingsPageHarnessApp() {
+  const updateCheckEnabled = host.params?.updateCheckEnabled !== false;
   const savedSummary = signal<string>("initial");
-  const gateway = createSettingsHarnessGateway((next) => {
+  const gateway = createSettingsHarnessGateway(updateCheckEnabled, (next) => {
     savedSummary.set(
       `autoStart=${next.autoStart},autoUpdate=${next.autoUpdate},darkMode=${next.darkMode}`,
     );

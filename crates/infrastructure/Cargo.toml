@@ -5,8 +5,12 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+default = ["update-check"]
+update-check = ["milu-deer-domain/update-check"]
+
 [dependencies]
-milu-deer-domain = { path = "../domain" }
+milu-deer-domain = { path = "../domain", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"
@@ -45,4 +49,4 @@ keyring = { version = "3", features = ["sync-secret-service"] }
 keyring = "3"
 
 [dev-dependencies]
-milu-deer-application = { path = "../application" }
+milu-deer-application = { path = "../application", default-features = false }

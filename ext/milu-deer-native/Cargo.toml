@@ -5,10 +5,18 @@ edition = "2024"
 license = "GPL-3.0-only"
 publish = false
 
+[features]
+default = ["update-check"]
+update-check = [
+    "milu-deer-domain/update-check",
+    "milu-deer-application/update-check",
+    "milu-deer-infrastructure/update-check",
+]
+
 [dependencies]
-milu-deer-application = { path = "../../crates/application" }
-milu-deer-domain = { path = "../../crates/domain" }
-milu-deer-infrastructure = { path = "../../crates/infrastructure" }
+milu-deer-application = { path = "../../crates/application", default-features = false }
+milu-deer-domain = { path = "../../crates/domain", default-features = false }
+milu-deer-infrastructure = { path = "../../crates/infrastructure", default-features = false }
 nsh-core = "0.9.0"
 nsh-base = { version = "0.9.0", default-features = false }
 serde = { version = "1", features = ["derive"] }

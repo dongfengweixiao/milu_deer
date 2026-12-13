@@ -5,5 +5,9 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+default = ["update-check"]
+update-check = ["milu-deer-domain/update-check"]
+
 [dependencies]
-milu-deer-domain = { path = "../domain" }
+milu-deer-domain = { path = "../domain", default-features = false }

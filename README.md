@@ -53,6 +53,13 @@ nsh run
 cargo run --bin milu-deer -- --screenshot shots/now.png
 ```
 
+## 编译期关闭应用内检查更新（发行版 / 商店构建）
+
+通过系统软件源（如 `pacman`、`apt`）或应用商店分发的构建应交由对应渠道管理更新，可在编译期间通过以下任一方式关闭应用内检查更新功能（关闭后设置页将隐藏“有新版本时自动更新”开关，并将底部“版本更新”卡片切换为无“检查更新”按钮的“关于”卡片）：
+
+- **Cargo Feature**：禁用默认的 `update-check` feature（例如 `cargo check --workspace --no-default-features`）
+- **编译期环境变量**：设置 `MILU_DEER_DISABLE_UPDATE_CHECK=1`（或 `MILU_DEER_ENABLE_UPDATE_CHECK=0`），适用于 `cargo` 与 `nsh` 构建流程
+
 ## 许可证
 
 Copyright (C) 2026 Milu Deer Contributors

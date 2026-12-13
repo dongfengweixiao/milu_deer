@@ -1,7 +1,9 @@
 use crate::dto::{
     BootstrapSnapshot, CreateTaskInput, UpdateTaskInput, compute_dashboard_summary,
 };
-use milu_deer_domain::entities::{LogQueryFilter, SyncTask, TaskStatus, validate_task_params};
+use milu_deer_domain::entities::{
+    LogQueryFilter, SyncTask, TaskStatus, UPDATE_CHECK_ENABLED, validate_task_params,
+};
 use milu_deer_domain::errors::DomainError;
 use milu_deer_domain::ports::{LocalFileSystem, SyncRepository};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -26,7 +28,8 @@ impl<'a, R: SyncRepository> GetBootstrapUseCase<'a, R> {
     pub fn execute(&self) -> Result<BootstrapSnapshot, DomainError> {
         let accounts = self.repo.list_accounts()?;
         let tasks = self.repo.list_tasks()?;
-        let settings = self.repo.get_settings()?;
+        let mut settings = self.repo.get_settings()?;
+        settings.apply_update_check_policy(UPDATE_CHECK_ENABLED);
         let recent_logs = self.repo.query_logs(&LogQueryFilter {
             limit: 50,
             ..Default::default()
@@ -39,6 +42,7 @@ impl<'a, R: SyncRepository> GetBootstrapUseCase<'a, R> {
             recent_logs,
             settings,
             summary,
+            update_check_enabled: UPDATE_CHECK_ENABLED,
         })
     }
 }
