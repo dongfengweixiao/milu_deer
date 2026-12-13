@@ -1,11 +1,13 @@
 //! Safe Rust lifecycle wrapper around the `libfuse3` C bridge (`fuse3_bridge.c`).
 
 use crate::vfs::cloud_tree::CloudVfsState;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 #[cfg(milu_has_fuse3)]
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
+#[cfg(milu_has_fuse3)]
+use std::path::PathBuf;
 #[cfg(milu_has_fuse3)]
 use std::process::Command;
 #[cfg(milu_has_fuse3)]

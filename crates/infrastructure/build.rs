@@ -1,10 +1,15 @@
 fn main() {
     println!("cargo::rustc-check-cfg=cfg(milu_has_fuse3)");
     println!("cargo::rerun-if-changed=src/vfs/fuse3_bridge.c");
+    println!("cargo::rerun-if-env-changed=MILU_DEER_DISABLE_FUSE3");
 
     #[cfg(target_os = "linux")]
     {
-        if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        let fuse3_disabled = matches!(
+            std::env::var("MILU_DEER_DISABLE_FUSE3").as_deref(),
+            Ok("1" | "true" | "TRUE" | "yes" | "YES")
+        );
+        if !fuse3_disabled && std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
             match pkg_config::Config::new()
                 .atleast_version("3.0")
                 .probe("fuse3")

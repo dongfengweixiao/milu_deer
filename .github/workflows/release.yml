@@ -1,0 +1,399 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional version label for manual build (defaults to nsh.json version)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-windows:
+    name: Build Windows (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: aarch64
+            runner: windows-11-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: meta
+        shell: pwsh
+        run: |
+          $ver = "${{ inputs.version }}"
+          if (-not $ver -and "${{ github.ref }}".StartsWith("refs/tags/v")) {
+            $ver = "${{ github.ref_name }}".Substring(1)
+          }
+          if (-not $ver) {
+            $ver = (Get-Content -Raw nsh.json | ConvertFrom-Json).version
+          }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install NSH CLI
+        shell: pwsh
+        run: |
+          irm https://nsh.dev/install.ps1 | iex
+          "$env:LOCALAPPDATA\nsh\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Package Windows app
+        shell: pwsh
+        run: nsh package App.tsx --target windows
+
+      - name: Collect Windows release artifacts
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.meta.outputs.version }}"
+          $arch = "${{ matrix.arch }}"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+
+          $zipOut = "dist/Milu-Deer-$ver-windows-$arch.zip"
+          $existingZip = Get-ChildItem -Path .nsh/out -Filter "*.zip" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($existingZip) {
+            Copy-Item -Path $existingZip.FullName -Destination $zipOut
+          } else {
+            $appDir = Get-ChildItem -Path .nsh/out -Directory | Select-Object -First 1
+            if (-not $appDir) {
+              throw "No packaged Windows output found under .nsh/out"
+            }
+            Compress-Archive -Path $appDir.FullName -DestinationPath $zipOut -Force
+          }
+
+          $installer = Get-ChildItem -Path .nsh/out -Filter "*-setup.exe" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($installer) {
+            Copy-Item -Path $installer.FullName -Destination "dist/Milu-Deer-$ver-windows-$arch-setup.exe"
+          }
+
+          Get-ChildItem -Path dist
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: milu-deer-windows-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            nsh_arch: x86_64
+            runner: macos-15-intel
+          - arch: aarch64
+            nsh_arch: arm64
+            runner: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: meta
+        run: |
+          VER="${{ inputs.version }}"
+          if [ -z "$VER" ] && [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          fi
+          if [ -z "$VER" ]; then
+            VER="$(python3 -c 'import json; print(json.load(open("nsh.json"))["version"])')"
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install NSH CLI
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Package macOS app bundle
+        run: nsh package App.tsx --target macos --arch "${{ matrix.nsh_arch }}"
+
+      - name: Create macOS DMG and ZIP archives
+        run: |
+          set -euo pipefail
+          VER="${{ steps.meta.outputs.version }}"
+          ARCH="${{ matrix.arch }}"
+          mkdir -p dist
+
+          APP_BUNDLE="$(find .nsh/out -maxdepth 2 -name '*.app' -type d | head -n 1)"
+          if [ -z "$APP_BUNDLE" ]; then
+            echo "Error: No .app bundle found under .nsh/out" >&2
+            ls -la .nsh/out || true
+            exit 1
+          fi
+
+          ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "dist/Milu-Deer-${VER}-macos-${ARCH}.zip"
+
+          DMG_STAGE="$(mktemp -d)"
+          cp -R "$APP_BUNDLE" "$DMG_STAGE/"
+          ln -s /Applications "$DMG_STAGE/Applications"
+          hdiutil create \
+            -volname "Milu Deer" \
+            -srcfolder "$DMG_STAGE" \
+            -ov \
+            -format UDZO \
+            "dist/Milu-Deer-${VER}-macos-${ARCH}.dmg"
+          rm -rf "$DMG_STAGE"
+
+          ls -lh dist/
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: milu-deer-macos-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  build-linux:
+    name: Build Linux (${{ matrix.arch }} - tar.gz, AppImage, Flatpak)
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            appimage_arch: x86_64
+            flatpak_arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            appimage_arch: aarch64
+            flatpak_arch: aarch64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release version
+        id: meta
+        run: |
+          VER="${{ inputs.version }}"
+          if [ -z "$VER" ] && [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          fi
+          if [ -z "$VER" ]; then
+            VER="$(python3 -c 'import json; print(json.load(open("nsh.json"))["version"])')"
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
+      - name: Install Linux build, AppImage & Flatpak dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl \
+            ca-certificates \
+            python3 \
+            pkg-config \
+            clang \
+            build-essential \
+            libgtk-4-dev \
+            libwebkitgtk-6.0-dev \
+            libdbus-1-dev \
+            libfuse3-dev \
+            flatpak \
+            flatpak-builder \
+            desktop-file-utils \
+            appstream
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install NSH CLI
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install appimagetool
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL -o "$HOME/.local/bin/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/latest/download/appimagetool-${{ matrix.appimage_arch }}.AppImage"
+          chmod +x "$HOME/.local/bin/appimagetool"
+          echo "NSH_APPIMAGETOOL=$HOME/.local/bin/appimagetool" >> "$GITHUB_ENV"
+          echo "APPIMAGE_EXTRACT_AND_RUN=1" >> "$GITHUB_ENV"
+
+      - name: Build Linux tarball and AppImage (with FUSE3 enabled)
+        run: |
+          set -euo pipefail
+          VER="${{ steps.meta.outputs.version }}"
+          ARCH="${{ matrix.arch }}"
+          mkdir -p dist
+
+          nsh package App.tsx --target linux --format appimage
+
+          TAR_SRC="$(find .nsh/out -maxdepth 2 -name '*.tar.gz' -type f | head -n 1)"
+          if [ -n "$TAR_SRC" ]; then
+            cp "$TAR_SRC" "dist/Milu-Deer-${VER}-linux-${ARCH}.tar.gz"
+          else
+            APP_DIR="$(find .nsh/out -maxdepth 1 -mindepth 1 -type d ! -name '*.AppDir' ! -name 'flatpak*' | head -n 1)"
+            if [ -z "$APP_DIR" ]; then
+              echo "Error: No Linux tar.gz or packaged directory found under .nsh/out" >&2
+              ls -la .nsh/out
+              exit 1
+            fi
+            tar -czf "dist/Milu-Deer-${VER}-linux-${ARCH}.tar.gz" -C .nsh/out "$(basename "$APP_DIR")"
+          fi
+
+          APPIMAGE_SRC="$(find .nsh/out -maxdepth 2 -name '*.AppImage' -type f | head -n 1)"
+          if [ -n "$APPIMAGE_SRC" ]; then
+            cp "$APPIMAGE_SRC" "dist/Milu-Deer-${VER}-linux-${ARCH}.AppImage"
+          else
+            APPDIR_SRC="$(find .nsh/out -maxdepth 2 -name '*.AppDir' -type d | head -n 1)"
+            if [ -z "$APPDIR_SRC" ]; then
+              echo "Error: No AppImage or AppDir found under .nsh/out" >&2
+              ls -la .nsh/out
+              exit 1
+            fi
+            ARCH="${{ matrix.appimage_arch }}" "$NSH_APPIMAGETOOL" "$APPDIR_SRC" "dist/Milu-Deer-${VER}-linux-${ARCH}.AppImage"
+          fi
+          chmod +x "dist/Milu-Deer-${VER}-linux-${ARCH}.AppImage"
+
+      - name: Build Linux Flatpak bundle (sandboxed without host libfuse3 dependency)
+        env:
+          MILU_DEER_DISABLE_FUSE3: "1"
+        run: |
+          set -euo pipefail
+          VER="${{ steps.meta.outputs.version }}"
+          ARCH="${{ matrix.arch }}"
+          FLATPAK_ARCH="${{ matrix.flatpak_arch }}"
+          APP_ID="io.github.dongfengweixiao.milu_deer"
+
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+          # Generate the Flatpak manifest and staging files via nsh (ignore exit code if
+          # flatpak-builder needs the GNOME runtime installed from Flathub first).
+          nsh package App.tsx --target linux --format flatpak || true
+
+          MANIFEST="$(find .nsh/out -maxdepth 3 \( -name "${APP_ID}.yml" -o -name "${APP_ID}.yaml" -o -name "${APP_ID}.json" \) -type f | head -n 1)"
+          if [ -z "$MANIFEST" ]; then
+            echo "Error: Flatpak manifest not generated under .nsh/out" >&2
+            find .nsh/out -maxdepth 3 || true
+            exit 1
+          fi
+
+          # Parse runtime / runtime-version / sdk from the generated manifest and ensure
+          # --filesystem=xdg-run/milu-deer:create is present so host Dolphin/Nautilus plugins
+          # can connect to the status Unix socket.
+          eval "$(python3 - "$MANIFEST" << 'PY'
+          import json, re, sys
+          path = sys.argv[1]
+          text = open(path, encoding="utf-8").read()
+          socket_perm = "--filesystem=xdg-run/milu-deer:create"
+          if path.endswith(".json"):
+              data = json.loads(text)
+              runtime = data.get("runtime", "org.gnome.Platform")
+              ver = str(data.get("runtime-version", "48"))
+              sdk = data.get("sdk", "org.gnome.Sdk")
+              args = data.setdefault("finish-args", [])
+              if socket_perm not in args:
+                  args.append(socket_perm)
+              open(path, "w", encoding="utf-8").write(json.dumps(data, indent=2) + "\n")
+          else:
+              m_rt = re.search(r"^\s*runtime:\s*['\"]?([^'\"\n#]+)", text, re.M)
+              m_ver = re.search(r"^\s*runtime-version:\s*['\"]?([^'\"\n#]+)", text, re.M)
+              m_sdk = re.search(r"^\s*sdk:\s*['\"]?([^'\"\n#]+)", text, re.M)
+              runtime = m_rt.group(1).strip() if m_rt else "org.gnome.Platform"
+              ver = m_ver.group(1).strip() if m_ver else "48"
+              sdk = m_sdk.group(1).strip() if m_sdk else "org.gnome.Sdk"
+              if socket_perm not in text:
+                  text = re.sub(
+                      r"(^finish-args:\s*\n)",
+                      r"\1  - " + socket_perm + "\n",
+                      text,
+                      count=1,
+                      flags=re.M,
+                  )
+                  open(path, "w", encoding="utf-8").write(text)
+          print(f'FP_RUNTIME="{runtime}"')
+          print(f'FP_VERSION="{ver}"')
+          print(f'FP_SDK="{sdk}"')
+          PY
+          )"
+
+          flatpak install --user -y --noninteractive flathub \
+            "${FP_RUNTIME}/${FLATPAK_ARCH}/${FP_VERSION}" \
+            "${FP_SDK}/${FLATPAK_ARCH}/${FP_VERSION}"
+
+          flatpak-builder --user --force-clean --disable-rofiles-fuse \
+            --arch="${FLATPAK_ARCH}" \
+            --repo=.nsh/out/flatpak-repo \
+            .nsh/out/flatpak-build \
+            "$MANIFEST"
+
+          flatpak build-bundle \
+            --arch="${FLATPAK_ARCH}" \
+            .nsh/out/flatpak-repo \
+            "dist/Milu-Deer-${VER}-linux-${ARCH}.flatpak" \
+            "$APP_ID"
+
+          ls -lh dist/
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: milu-deer-linux-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs:
+      - build-windows
+      - build-macos
+      - build-linux
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: release-assets
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/*

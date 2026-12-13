@@ -11,11 +11,18 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 fn unique_temp_dir(prefix: &str) -> PathBuf {
-    let nanos = SystemTime::now()
+    let stamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
+        .map(|d| d.as_micros() % 1_000_000_000)
         .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!("{prefix}_{nanos}_{}", std::process::id()));
+    // Keep Unix socket path well below macOS's 104-byte sockaddr_un.sun_path limit
+    // (std::env::temp_dir() on macOS is `/var/folders/.../T/` which is ~50 bytes alone).
+    let base = if cfg!(target_os = "macos") {
+        PathBuf::from("/tmp")
+    } else {
+        std::env::temp_dir()
+    };
+    let dir = base.join(format!("{prefix}_{stamp}_{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("create temp test dir");
     dir
 }
@@ -57,8 +64,8 @@ fn sample_task(id: u64, pc_path: &str, mode: SyncMode, status: TaskStatus) -> Sy
 
 #[test]
 fn dolphin_unix_socket_serves_all_mode_root_badges_and_live_pushes() {
-    let tmp = unique_temp_dir("milu_dolphin_ipc");
-    let sock_path = tmp.join("dolphin-status.sock");
+    let tmp = unique_temp_dir("mipc");
+    let sock_path = tmp.join("s.sock");
     let two_way_dir = tmp.join("TwoWaySync");
     let upload_only_dir = tmp.join("UploadOnlySync");
     let download_mirror_dir = tmp.join("DownloadMirrorSync");

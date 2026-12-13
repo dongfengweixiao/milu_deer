@@ -398,11 +398,11 @@ fn restore_cache_files_to_mount_point(cache_root: &Path, mount_point: &Path) {
 }
 
 /// Moves a file or directory across potentially different filesystems (falls back to
-/// recursive copy + remove when `fs::rename` returns `EXDEV`).
+/// recursive copy + remove when `fs::rename` fails with `CrossesDevices` / `EXDEV`).
 fn move_path_cross_fs(src: &Path, dst: &Path) -> std::io::Result<()> {
     match fs::rename(src, dst) {
         Ok(()) => Ok(()),
-        Err(err) if err.raw_os_error() == Some(libc::EXDEV) => {
+        Err(err) if err.kind() == std::io::ErrorKind::CrossesDevices => {
             copy_recursive(src, dst)?;
             if src.is_dir() {
                 fs::remove_dir_all(src)

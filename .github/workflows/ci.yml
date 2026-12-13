@@ -1,0 +1,168 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  pull_request:
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  MILU_DEER_DISABLE_AUTO_SYNC: "1"
+
+jobs:
+  rust-workspace:
+    name: Rust Workspace (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-15
+          - windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux native build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            clang \
+            libdbus-1-dev \
+            libfuse3-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run Rust workspace tests
+        run: cargo test --workspace --no-fail-fast
+
+      - name: Check store & Flatpak compile switches (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cargo check --workspace --no-default-features
+          MILU_DEER_DISABLE_FUSE3=1 cargo check --workspace
+
+  nsh-ui:
+    name: NSH Check, Locales & Headless UI Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate locale dictionaries and t() call sites
+        run: node scripts/check-locales.mjs
+
+      - name: Install Linux GTK4 / WebKitGTK / FUSE3 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            clang \
+            build-essential \
+            libgtk-4-dev \
+            libwebkitgtk-6.0-dev \
+            libdbus-1-dev \
+            libfuse3-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install NSH CLI
+        run: |
+          curl -fsSL https://nsh.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run nsh check
+        run: nsh check
+
+      - name: Run nsh headless UI tests
+        run: nsh test
+
+  linux-dolphin-plugin:
+    name: Linux Dolphin Plugin (KF6)
+    runs-on: ubuntu-24.04
+    container:
+      image: fedora:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt6 & KF6 development packages
+        run: |
+          dnf install -y \
+            cmake \
+            ninja-build \
+            gcc-c++ \
+            extra-cmake-modules \
+            qt6-qtbase-devel \
+            kf6-kcoreaddons-devel \
+            kf6-kio-devel
+
+      - name: Configure and build Dolphin plugins
+        run: |
+          cmake -S integrations/dolphin -B build-dolphin -G Ninja -DBUILD_TESTING=ON
+          cmake --build build-dolphin
+
+      - name: Run Dolphin plugin tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build-dolphin --output-on-failure
+
+  linux-nautilus-plugin:
+    name: Linux Nautilus Extension (libnautilus-extension-4)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Meson, CMake, GLib & libnautilus-extension-4 dev packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            meson \
+            ninja-build \
+            cmake \
+            gcc \
+            pkg-config \
+            libglib2.0-dev \
+            libnautilus-extension-dev
+
+      - name: Build and test Nautilus extension (Meson)
+        run: |
+          meson setup build-nautilus-meson integrations/nautilus
+          meson compile -C build-nautilus-meson
+          meson test -C build-nautilus-meson --print-errorlogs
+
+      - name: Build and test Nautilus extension (CMake)
+        run: |
+          cmake -S integrations/nautilus -B build-nautilus-cmake -G Ninja
+          cmake --build build-nautilus-cmake
+          ctest --test-dir build-nautilus-cmake --output-on-failure
