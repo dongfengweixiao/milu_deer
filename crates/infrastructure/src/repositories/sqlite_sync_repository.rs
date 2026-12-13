@@ -1039,15 +1039,20 @@ impl SyncRepository for SqliteSyncRepository {
         self.run_async(async {
             let mut tx = self.pool.begin().await.map_err(sqlx_err)?;
 
-            let r1 = sqlx::query("DELETE FROM sync_logs WHERE created_at < ?")
-                .bind(cutoff)
-                .execute(&mut *tx)
-                .await
-                .map_err(sqlx_err)?
-                .rows_affected();
+            let r1 = if max_age_days > 0 {
+                sqlx::query("DELETE FROM sync_logs WHERE created_at < ?")
+                    .bind(cutoff)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(sqlx_err)?
+                    .rows_affected()
+            } else {
+                0
+            };
 
-            let r2 = sqlx::query(
-                r#"
+            let r2 = if max_count > 0 {
+                sqlx::query(
+                    r#"
                 DELETE FROM sync_logs
                 WHERE id NOT IN (
                     SELECT id FROM sync_logs
@@ -1055,12 +1060,15 @@ impl SyncRepository for SqliteSyncRepository {
                     LIMIT ?
                 )
                 "#,
-            )
-            .bind(max_keep)
-            .execute(&mut *tx)
-            .await
-            .map_err(sqlx_err)?
-            .rows_affected();
+                )
+                .bind(max_keep)
+                .execute(&mut *tx)
+                .await
+                .map_err(sqlx_err)?
+                .rows_affected()
+            } else {
+                0
+            };
 
             tx.commit().await.map_err(sqlx_err)?;
             let total = r1 + r2;

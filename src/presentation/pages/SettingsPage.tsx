@@ -1,11 +1,38 @@
 import { Image, Scroll, signal, Text, View } from "nsh";
-import { Input } from "nsh/base";
+import { Input, Switch } from "nsh/base";
 import { ASSETS } from "../assets";
 import type { SyncStore } from "../state/createSyncStore";
 import { getPalette } from "../theme";
 
 export interface SettingsPageProps {
   store: SyncStore;
+}
+
+const LOG_COUNT_OPTIONS: readonly { label: string; value: number }[] = [
+  { label: "100 万条", value: 1_000_000 },
+  { label: "300 万条", value: 3_000_000 },
+  { label: "500 万条", value: 5_000_000 },
+];
+
+const LOG_DAY_OPTIONS: readonly { label: string; value: number }[] = [
+  { label: "30 天", value: 30 },
+  { label: "90 天", value: 90 },
+  { label: "180 天", value: 180 },
+  { label: "360 天", value: 360 },
+];
+
+function formatLogCountLabel(size: number): string {
+  if (size <= 0) return "不限制";
+  const matched = LOG_COUNT_OPTIONS.find((o) => o.value === size);
+  if (matched) return matched.label;
+  return `${Math.max(1, Math.round(size / 10_000))} 万条`;
+}
+
+function formatLogDayLabel(days: number): string {
+  if (days <= 0) return "不限制";
+  const matched = LOG_DAY_OPTIONS.find((o) => o.value === days);
+  if (matched) return matched.label;
+  return `${days} 天`;
 }
 
 export function SettingsPage(props: SettingsPageProps) {
@@ -15,32 +42,42 @@ export function SettingsPage(props: SettingsPageProps) {
 
   const autoStart = signal<boolean>(initial.autoStart);
   const autoUpdate = signal<boolean>(initial.autoUpdate);
-  const uploadUnlimited = signal<boolean>(initial.globalUploadSpeedLimit < 0);
+
+  // Global speed limits (checkbox checked => limited; unchecked => unlimited "-1")
+  const uploadLimited = signal<boolean>(initial.globalUploadSpeedLimit > 0);
   const uploadLimitText = signal<string>(
     initial.globalUploadSpeedLimit > 0
       ? String(initial.globalUploadSpeedLimit)
       : "1024",
   );
-  const downloadUnlimited = signal<boolean>(initial.globalDownloadSpeedLimit < 0);
+  const downloadLimited = signal<boolean>(initial.globalDownloadSpeedLimit > 0);
   const downloadLimitText = signal<string>(
     initial.globalDownloadSpeedLimit > 0
       ? String(initial.globalDownloadSpeedLimit)
       : "2048",
   );
-  const logSaveDayText = signal<string>(String(initial.logSaveDay));
-  const logSaveWanText = signal<string>(
-    String(Math.max(1, Math.round(initial.logSaveSize / 10_000))),
+
+  // Sync log cleanup rules (checkbox checked => active limit; unchecked => unlimited "0")
+  const logCountLimited = signal<boolean>(initial.logSaveSize > 0);
+  const logSaveSize = signal<number>(
+    initial.logSaveSize > 0 ? initial.logSaveSize : 1_000_000,
   );
+  const logDayLimited = signal<boolean>(initial.logSaveDay > 0);
+  const logSaveDay = signal<number>(
+    initial.logSaveDay > 0 ? initial.logSaveDay : 360,
+  );
+  const openDropdown = signal<"count" | "day" | null>(null);
 
   const saveAll = () => {
-    const upLimit = uploadUnlimited()
-      ? -1
-      : Math.max(1, Number.parseInt(uploadLimitText(), 10) || 1024);
-    const downLimit = downloadUnlimited()
-      ? -1
-      : Math.max(1, Number.parseInt(downloadLimitText(), 10) || 2048);
-    const days = Math.max(1, Number.parseInt(logSaveDayText(), 10) || 360);
-    const wan = Math.max(1, Number.parseInt(logSaveWanText(), 10) || 100);
+    openDropdown.set(null);
+    const upLimit = uploadLimited()
+      ? Math.max(1, Number.parseInt(uploadLimitText(), 10) || 1024)
+      : -1;
+    const downLimit = downloadLimited()
+      ? Math.max(1, Number.parseInt(downloadLimitText(), 10) || 2048)
+      : -1;
+    const days = logDayLimited() ? Math.max(1, logSaveDay()) : 0;
+    const size = logCountLimited() ? Math.max(10_000, logSaveSize()) : 0;
 
     store.updateSettings({
       autoStart: autoStart(),
@@ -48,11 +85,32 @@ export function SettingsPage(props: SettingsPageProps) {
       language: store.settings().language,
       darkMode: store.darkMode(),
       logSaveDay: days,
-      logSaveSize: wan * 10_000,
+      logSaveSize: size,
       globalUploadSpeedLimit: upLimit,
       globalDownloadSpeedLimit: downLimit,
     });
   };
+
+  const renderCheckbox = (checked: boolean) => (
+    <View
+      style={{
+        width: 16,
+        height: 16,
+        borderRadius: 4,
+        borderWidth: 1.5,
+        borderColor: checked ? p().primary : p().borderStrong,
+        backgroundColor: checked ? p().primary : p().surface,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      {checked ? (
+        <Text style={{ fontSize: 10, fontWeight: "700", color: "#FFFFFF" }}>
+          ✓
+        </Text>
+      ) : null}
+    </View>
+  );
 
   return (
     <View testID="settings-page" style={{ flex: 1, padding: 20, gap: 14 }}>
@@ -94,7 +152,7 @@ export function SettingsPage(props: SettingsPageProps) {
       </View>
 
       <Scroll style={{ flex: 1 }}>
-        <View style={{ gap: 14, paddingBottom: 16 }}>
+        <View style={{ gap: 14, paddingBottom: 24 }}>
           {/* General Preferences */}
           <View
             style={{
@@ -118,32 +176,38 @@ export function SettingsPage(props: SettingsPageProps) {
 
             {[
               {
+                testID: "settings-switch-auto-start",
                 label: "开机时自动启动",
                 desc: "登录系统后自动在后台启动同步服务",
                 value: autoStart,
-                toggle: () => autoStart.set(!autoStart()),
+                onChange: (checked: boolean) => autoStart.set(checked),
               },
               {
+                testID: "settings-switch-auto-update",
                 label: "有新版本时自动更新",
                 desc: "后台检测 Milu Deer 新版本并提示升级",
                 value: autoUpdate,
-                toggle: () => autoUpdate.set(!autoUpdate()),
+                onChange: (checked: boolean) => autoUpdate.set(checked),
               },
               {
+                testID: "settings-switch-dark-mode",
                 label: "深色外观模式",
                 desc: "切换浅色 / 深色界面主题",
                 value: store.darkMode,
-                toggle: () => store.toggleDarkMode(),
+                onChange: (checked: boolean) => {
+                  if (checked !== store.darkMode()) {
+                    store.toggleDarkMode();
+                  }
+                },
               },
-            ].map((row) => (
+            ].map((row, idx, list) => (
               <View
-                onPress={row.toggle}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
                   justifyContent: "space-between",
                   paddingVertical: 6,
-                  borderBottomWidth: 1,
+                  borderBottomWidth: idx < list.length - 1 ? 1 : 0,
                   borderBottomColor: p().border,
                 }}
               >
@@ -161,33 +225,348 @@ export function SettingsPage(props: SettingsPageProps) {
                     {row.desc}
                   </Text>
                 </View>
-                <View
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 4,
-                    borderRadius: 999,
+                <Switch
+                  testID={row.testID}
+                  checked={row.value()}
+                  accessibilityLabel={row.label}
+                  hitSlop={6}
+                  onChange={(e) => row.onChange(e.checked)}
+                  style={{ cursor: "pointer" }}
+                  trackStyle={{
+                    width: 40,
+                    height: 22,
+                    borderRadius: 11,
+                    padding: 2,
+                    flexDirection: "row",
+                    alignItems: "center",
                     backgroundColor: row.value() ? p().primary : p().borderStrong,
+                    transitionProperty: "background-color",
+                    transitionDuration: 150,
                   }}
-                >
-                  <Text
-                    style={{ fontSize: 11, fontWeight: "600", color: "#FFFFFF" }}
-                  >
-                    {row.value() ? "已开启" : "已关闭"}
-                  </Text>
-                </View>
+                  thumbStyle={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: 9,
+                    backgroundColor: "#FFFFFF",
+                    boxShadow: [{ x: 0, y: 1, blur: 2, color: "rgba(0, 0, 0, 0.22)" }],
+                    transform: [{ translateX: row.value() ? 18 : 0 }],
+                    transitionProperty: "transform",
+                    transitionDuration: 150,
+                  }}
+                />
               </View>
             ))}
           </View>
 
-          {/* Global Speed Limit */}
+          {/* Sync Log Cleanup Rules (matches original stacked checkbox + 200px Select rows) */}
           <View
+            testID="settings-log-rules-card"
             style={{
               backgroundColor: p().surface,
               borderRadius: 12,
               borderWidth: 1,
               borderColor: p().border,
-              padding: 16,
-              gap: 12,
+              padding: 18,
+              gap: 14,
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 14,
+                fontWeight: "700",
+                color: p().textPrimary,
+              }}
+            >
+              同步日志删除规则
+            </Text>
+
+            {/* Row 1: 日志保存数量 */}
+            <View style={{ gap: 6 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                }}
+              >
+                <View
+                  testID="settings-log-count-checkbox"
+                  onPress={() => {
+                    const next = !logCountLimited();
+                    logCountLimited.set(next);
+                    if (!next && openDropdown() === "count") {
+                      openDropdown.set(null);
+                    }
+                  }}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                    width: 116,
+                  }}
+                >
+                  {renderCheckbox(logCountLimited())}
+                  <Text style={{ fontSize: 14, color: p().textPrimary }}>
+                    日志保存数量
+                  </Text>
+                </View>
+
+                <View
+                  testID="settings-log-count-select"
+                  onPress={() => {
+                    if (!logCountLimited()) return;
+                    openDropdown.set(openDropdown() === "count" ? null : "count");
+                  }}
+                  style={{
+                    width: 210,
+                    height: 34,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: logCountLimited()
+                      ? openDropdown() === "count"
+                        ? p().primary
+                        : p().borderStrong
+                      : p().border,
+                    backgroundColor: logCountLimited()
+                      ? p().surface
+                      : p().surfaceAlt,
+                    paddingHorizontal: 10,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      color: logCountLimited()
+                        ? p().textPrimary
+                        : p().textMuted,
+                    }}
+                  >
+                    {logCountLimited()
+                      ? formatLogCountLabel(logSaveSize())
+                      : "不限制"}
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      color: p().textMuted,
+                    }}
+                  >
+                    {openDropdown() === "count" ? "▴" : "▾"}
+                  </Text>
+                </View>
+              </View>
+
+              {openDropdown() === "count" && logCountLimited() ? (
+                <View
+                  testID="settings-log-count-menu"
+                  style={{
+                    marginLeft: 126,
+                    width: 210,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: p().borderStrong,
+                    backgroundColor: p().surface,
+                    paddingVertical: 4,
+                  }}
+                >
+                  {LOG_COUNT_OPTIONS.map((opt) => {
+                    const selected = logSaveSize() === opt.value;
+                    return (
+                      <View
+                        testID={`settings-log-count-opt-${opt.value}`}
+                        onPress={() => {
+                          logSaveSize.set(opt.value);
+                          openDropdown.set(null);
+                        }}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 7,
+                          backgroundColor: selected
+                            ? p().primarySoft
+                            : "transparent",
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 13,
+                            fontWeight: selected ? "600" : "400",
+                            color: selected ? p().primary : p().textPrimary,
+                          }}
+                        >
+                          {opt.label}
+                        </Text>
+                        {selected ? (
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontWeight: "700",
+                              color: p().primary,
+                            }}
+                          >
+                            ✓
+                          </Text>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+            </View>
+
+            {/* Row 2: 日志保存时间 */}
+            <View style={{ gap: 6 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                }}
+              >
+                <View
+                  testID="settings-log-day-checkbox"
+                  onPress={() => {
+                    const next = !logDayLimited();
+                    logDayLimited.set(next);
+                    if (!next && openDropdown() === "day") {
+                      openDropdown.set(null);
+                    }
+                  }}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                    width: 116,
+                  }}
+                >
+                  {renderCheckbox(logDayLimited())}
+                  <Text style={{ fontSize: 14, color: p().textPrimary }}>
+                    日志保存时间
+                  </Text>
+                </View>
+
+                <View
+                  testID="settings-log-day-select"
+                  onPress={() => {
+                    if (!logDayLimited()) return;
+                    openDropdown.set(openDropdown() === "day" ? null : "day");
+                  }}
+                  style={{
+                    width: 210,
+                    height: 34,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: logDayLimited()
+                      ? openDropdown() === "day"
+                        ? p().primary
+                        : p().borderStrong
+                      : p().border,
+                    backgroundColor: logDayLimited()
+                      ? p().surface
+                      : p().surfaceAlt,
+                    paddingHorizontal: 10,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      color: logDayLimited() ? p().textPrimary : p().textMuted,
+                    }}
+                  >
+                    {logDayLimited()
+                      ? formatLogDayLabel(logSaveDay())
+                      : "不限制"}
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      color: p().textMuted,
+                    }}
+                  >
+                    {openDropdown() === "day" ? "▴" : "▾"}
+                  </Text>
+                </View>
+              </View>
+
+              {openDropdown() === "day" && logDayLimited() ? (
+                <View
+                  testID="settings-log-day-menu"
+                  style={{
+                    marginLeft: 126,
+                    width: 210,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor: p().borderStrong,
+                    backgroundColor: p().surface,
+                    paddingVertical: 4,
+                  }}
+                >
+                  {LOG_DAY_OPTIONS.map((opt) => {
+                    const selected = logSaveDay() === opt.value;
+                    return (
+                      <View
+                        testID={`settings-log-day-opt-${opt.value}`}
+                        onPress={() => {
+                          logSaveDay.set(opt.value);
+                          openDropdown.set(null);
+                        }}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 7,
+                          backgroundColor: selected
+                            ? p().primarySoft
+                            : "transparent",
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 13,
+                            fontWeight: selected ? "600" : "400",
+                            color: selected ? p().primary : p().textPrimary,
+                          }}
+                        >
+                          {opt.label}
+                        </Text>
+                        {selected ? (
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontWeight: "700",
+                              color: p().primary,
+                            }}
+                          >
+                            ✓
+                          </Text>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+            </View>
+          </View>
+
+          {/* Global Speed Limit (matches QQ_2026-12-13_15-57-33.png pixel-for-pixel) */}
+          <View
+            testID="settings-speed-limit-card"
+            style={{
+              backgroundColor: p().surface,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: p().border,
+              padding: 18,
+              gap: 14,
             }}
           >
             <Text
@@ -200,133 +579,157 @@ export function SettingsPage(props: SettingsPageProps) {
               全局限速设置
             </Text>
 
-            <View style={{ flexDirection: "row", gap: 14 }}>
-              <View style={{ flex: 1, gap: 6 }}>
-                <View
-                  onPress={() => uploadUnlimited.set(!uploadUnlimited())}
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "600",
-                      color: p().textPrimary,
-                    }}
-                  >
-                    最大上传速度 (KB/s)
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: 11,
-                      fontWeight: "600",
-                      color: p().primary,
-                    }}
-                  >
-                    {uploadUnlimited() ? "当前：不限制" : "切换不限制"}
-                  </Text>
-                </View>
-                <Input
-                  value={uploadUnlimited() ? "不限制" : uploadLimitText()}
-                  onChange={(e) => {
-                    uploadUnlimited.set(false);
-                    uploadLimitText.set(e.value);
-                  }}
-                />
-              </View>
-
-              <View style={{ flex: 1, gap: 6 }}>
-                <View
-                  onPress={() => downloadUnlimited.set(!downloadUnlimited())}
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "600",
-                      color: p().textPrimary,
-                    }}
-                  >
-                    最大下载速度 (KB/s)
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: 11,
-                      fontWeight: "600",
-                      color: p().primary,
-                    }}
-                  >
-                    {downloadUnlimited() ? "当前：不限制" : "切换不限制"}
-                  </Text>
-                </View>
-                <Input
-                  value={downloadUnlimited() ? "不限制" : downloadLimitText()}
-                  onChange={(e) => {
-                    downloadUnlimited.set(false);
-                    downloadLimitText.set(e.value);
-                  }}
-                />
-              </View>
-            </View>
-          </View>
-
-          {/* Sync Log Cleanup Rules */}
-          <View
-            style={{
-              backgroundColor: p().surface,
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: p().border,
-              padding: 16,
-              gap: 12,
-            }}
-          >
-            <Text
+            {/* Row 1: 最大上传速度 */}
+            <View
               style={{
-                fontSize: 14,
-                fontWeight: "700",
-                color: p().textPrimary,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 10,
               }}
             >
-              同步日志删除规则
-            </Text>
-            <View style={{ flexDirection: "row", gap: 14 }}>
-              <View style={{ flex: 1, gap: 5 }}>
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: "600",
-                    color: p().textSecondary,
-                  }}
-                >
-                  日志保存时间（天，默认 360）
+              <View
+                testID="settings-upload-limit-checkbox"
+                onPress={() => uploadLimited.set(!uploadLimited())}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  width: 116,
+                }}
+              >
+                {renderCheckbox(uploadLimited())}
+                <Text style={{ fontSize: 14, color: p().textPrimary }}>
+                  最大上传速度
                 </Text>
-                <Input
-                  value={logSaveDayText()}
-                  onChange={(e) => logSaveDayText.set(e.value)}
-                />
               </View>
-              <View style={{ flex: 1, gap: 5 }}>
+
+              <View
+                style={{
+                  width: 210,
+                  height: 34,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: uploadLimited() ? p().borderStrong : p().border,
+                  backgroundColor: uploadLimited()
+                    ? p().surface
+                    : p().surfaceAlt,
+                  paddingHorizontal: 10,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                }}
+              >
+                {uploadLimited() ? (
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      testID="settings-upload-limit-input"
+                      value={uploadLimitText()}
+                      placeholder="请输入"
+                      onChange={(e) =>
+                        uploadLimitText.set(e.value.replace(/[^\d]/g, ""))
+                      }
+                      style={{ fontSize: 13, color: p().textPrimary }}
+                    />
+                  </View>
+                ) : (
+                  <Text
+                    style={{
+                      flex: 1,
+                      fontSize: 13,
+                      color: p().textMuted,
+                    }}
+                  >
+                    不限制
+                  </Text>
+                )}
                 <Text
                   style={{
-                    fontSize: 12,
-                    fontWeight: "600",
-                    color: p().textSecondary,
+                    fontSize: 13,
+                    fontWeight: "500",
+                    color: p().textMuted,
                   }}
                 >
-                  日志保存数量（万条，默认 100 万条）
+                  KB/s
                 </Text>
-                <Input
-                  value={logSaveWanText()}
-                  onChange={(e) => logSaveWanText.set(e.value)}
-                />
+              </View>
+            </View>
+
+            {/* Row 2: 最大下载速度 */}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 10,
+              }}
+            >
+              <View
+                testID="settings-download-limit-checkbox"
+                onPress={() => downloadLimited.set(!downloadLimited())}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  width: 116,
+                }}
+              >
+                {renderCheckbox(downloadLimited())}
+                <Text style={{ fontSize: 14, color: p().textPrimary }}>
+                  最大下载速度
+                </Text>
+              </View>
+
+              <View
+                style={{
+                  width: 210,
+                  height: 34,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: downloadLimited()
+                    ? p().borderStrong
+                    : p().border,
+                  backgroundColor: downloadLimited()
+                    ? p().surface
+                    : p().surfaceAlt,
+                  paddingHorizontal: 10,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                }}
+              >
+                {downloadLimited() ? (
+                  <View style={{ flex: 1 }}>
+                    <Input
+                      testID="settings-download-limit-input"
+                      value={downloadLimitText()}
+                      placeholder="请输入"
+                      onChange={(e) =>
+                        downloadLimitText.set(e.value.replace(/[^\d]/g, ""))
+                      }
+                      style={{ fontSize: 13, color: p().textPrimary }}
+                    />
+                  </View>
+                ) : (
+                  <Text
+                    style={{
+                      flex: 1,
+                      fontSize: 13,
+                      color: p().textMuted,
+                    }}
+                  >
+                    不限制
+                  </Text>
+                )}
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: "500",
+                    color: p().textMuted,
+                  }}
+                >
+                  KB/s
+                </Text>
               </View>
             </View>
           </View>

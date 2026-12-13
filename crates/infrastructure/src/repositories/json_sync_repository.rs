@@ -539,12 +539,16 @@ impl SyncRepository for JsonSyncRepository {
             .lock()
             .map_err(|e| DomainError::Storage(e.to_string()))?;
         let before = guard.logs.len();
-        let cutoff = now_ms - (max_age_days as i64) * 86_400_000;
-        guard.logs.retain(|l| l.created_at >= cutoff);
-        let max_keep = max_count.min(usize::MAX as u64) as usize;
-        if guard.logs.len() > max_keep {
-            let drain_count = guard.logs.len() - max_keep;
-            guard.logs.drain(0..drain_count);
+        if max_age_days > 0 {
+            let cutoff = now_ms - (max_age_days as i64) * 86_400_000;
+            guard.logs.retain(|l| l.created_at >= cutoff);
+        }
+        if max_count > 0 {
+            let max_keep = max_count.min(usize::MAX as u64) as usize;
+            if guard.logs.len() > max_keep {
+                let drain_count = guard.logs.len() - max_keep;
+                guard.logs.drain(0..drain_count);
+            }
         }
         let removed = before.saturating_sub(guard.logs.len()) as u64;
         if removed > 0 {

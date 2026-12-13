@@ -36,14 +36,15 @@ impl Default for AppSettings {
 
 impl AppSettings {
     pub fn validate(&self) -> Result<(), DomainError> {
-        if self.log_save_day == 0 || self.log_save_day > 9999 {
+        if self.log_save_day > 9999 {
             return Err(DomainError::Validation(
-                "日志保存时间请输入 1-9999 之间的整数".into(),
+                "日志保存时间请输入 0(不限制) 或 1-9999 之间的整数".into(),
             ));
         }
-        if self.log_save_size < 10_000 || self.log_save_size > 10_000_000 {
+        if self.log_save_size != 0 && (self.log_save_size < 10_000 || self.log_save_size > 10_000_000)
+        {
             return Err(DomainError::Validation(
-                "日志保存数量应在 1-1000 万条之间".into(),
+                "日志保存数量应设为不限制(0)或 1-1000 万条之间".into(),
             ));
         }
         if self.global_upload_speed_limit < -1 || self.global_upload_speed_limit == 0 {

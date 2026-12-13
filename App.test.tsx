@@ -123,6 +123,27 @@ test("supports 3-step onboarding or device-grouped tasks, wizard steps, sub-moda
 
   await app.press("id:nav-setting");
   expect(app.texts()).toContain("全局限速设置");
+  expect(app.texts()).toContain("同步日志删除规则");
+  expect(app.texts()).toContain("最大上传速度");
+  expect(app.texts()).toContain("最大下载速度");
+  expect(app.texts()).toContain("KB/s");
+  expect(app.texts()).toContain("日志保存数量");
+  expect(app.texts()).toContain("日志保存时间");
+
+  // Verify speed limit checkbox toggles input field on and off cleanly
+  await app.press("id:settings-upload-limit-checkbox");
+  expect(app.shows("id:settings-upload-limit-input")).toBe(true);
+  await app.press("id:settings-upload-limit-checkbox");
+  expect(app.shows("id:settings-upload-limit-input")).toBe(false);
+
+  // Verify log retention dropdowns open and display original preset options
+  await app.press("id:settings-log-count-select");
+  expect(app.texts()).toContain("300 万条");
+  expect(app.texts()).toContain("500 万条");
+  await app.press("id:settings-log-day-select");
+  expect(app.texts()).toContain("30 天");
+  expect(app.texts()).toContain("360 天");
+  await app.press("id:settings-log-day-select");
 });
 
 test("keeps app alive in system tray when main window closes and restores on reopen", async () => {
