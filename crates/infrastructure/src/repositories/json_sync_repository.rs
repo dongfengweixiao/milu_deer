@@ -1,5 +1,5 @@
 use milu_deer_domain::entities::{
-    AppSettings, ConnectionType, FilterRule, LogQueryFilter, LogStatus, NasAccount,
+    AppSettings, CloudState, ConnectionType, FilterRule, LogQueryFilter, LogStatus, NasAccount,
     SyncActionCode, SyncLogEntry, SyncMode, SyncTask, SyncedEntryState, TaskStatus,
 };
 use milu_deer_domain::errors::DomainError;
@@ -45,6 +45,10 @@ struct StoredFilterRule {
     size_upper_bound: u64,
 }
 
+fn default_cloud_state_code() -> u8 {
+    CloudState::Hydrated.code()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct StoredSyncedEntry {
     rel_path: String,
@@ -54,6 +58,8 @@ struct StoredSyncedEntry {
     local_blake3: String,
     remote_size: u64,
     remote_mtime: i64,
+    #[serde(default = "default_cloud_state_code")]
+    cloud_state: u8,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -270,6 +276,7 @@ fn to_domain_task(s: &StoredTask) -> SyncTask {
                 local_blake3: e.local_blake3.clone(),
                 remote_size: e.remote_size,
                 remote_mtime: e.remote_mtime,
+                cloud_state: CloudState::from_code(e.cloud_state),
             })
             .collect(),
         total_items: s.total_items,
@@ -318,6 +325,7 @@ fn from_domain_task(t: &SyncTask) -> StoredTask {
                 local_blake3: e.local_blake3.clone(),
                 remote_size: e.remote_size,
                 remote_mtime: e.remote_mtime,
+                cloud_state: e.cloud_state.code(),
             })
             .collect(),
         total_items: t.total_items,

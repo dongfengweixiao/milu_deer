@@ -1,0 +1,4 @@
+option('require_nautilus', type: 'boolean', value: false,
+       description: 'Fail configure if libnautilus-extension-4 is missing')
+option('extensiondir', type: 'string', value: '',
+       description: 'Override installation directory for Nautilus 4 extensions')

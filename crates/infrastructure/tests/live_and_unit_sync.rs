@@ -362,7 +362,10 @@ fn two_way_sync_filters_transfers_deletes_and_creates_conflict_copies() {
     });
     assert!(bad_root.is_err());
 
+    let status_server = milu_deer_infrastructure::shell::DolphinStatusServer::disabled();
+
     let task = CreateTaskUseCase::new(&repo, &local_fs)
+        .with_status_publisher(&status_server)
         .execute(CreateTaskInput {
             nas_acc_id: account.id,
             name: "工作文档".into(),
@@ -375,6 +378,10 @@ fn two_way_sync_filters_transfers_deletes_and_creates_conflict_copies() {
             selective_paths: vec![],
         })
         .unwrap();
+    assert_eq!(
+        status_server.resolve_status(&pc_path),
+        milu_deer_domain::entities::FileSyncIndicator::Pending
+    );
 
     // Overlap rejection check
     let overlap = CreateTaskUseCase::new(&repo, &local_fs).execute(CreateTaskInput {
@@ -394,8 +401,21 @@ fn two_way_sync_filters_transfers_deletes_and_creates_conflict_copies() {
 
     // Cycle 1: initial two-way merge
     let r1 = RunSyncCycleUseCase::new(&gateway, &repo, &local_fs)
+        .with_status_publisher(&status_server)
         .execute(task.id)
         .unwrap();
+    assert_eq!(
+        status_server.resolve_status(&local_dir.join("report.txt").to_string_lossy()),
+        milu_deer_domain::entities::FileSyncIndicator::Synced
+    );
+    assert_eq!(
+        status_server.resolve_status(&local_dir.join("guide.pdf").to_string_lossy()),
+        milu_deer_domain::entities::FileSyncIndicator::Synced
+    );
+    assert_eq!(
+        status_server.resolve_status(&local_dir.join(".hidden").to_string_lossy()),
+        milu_deer_domain::entities::FileSyncIndicator::Ignored
+    );
     assert_eq!(r1.error_count, 0);
     assert_eq!(r1.skipped_filtered, 3); // .hidden, scratch.tmp, link.lnk
     assert_eq!(r1.uploaded_count, 2); // report.txt, LocalSubDir/nested.txt
@@ -430,10 +450,15 @@ fn two_way_sync_filters_transfers_deletes_and_creates_conflict_copies() {
 
     fs::write(local_dir.join("report.txt"), b"local edited version").unwrap();
     set_mtime(&local_dir.join("report.txt"), 1_750_000_100);
+    assert_eq!(
+        status_server.resolve_status(&local_dir.join("report.txt").to_string_lossy()),
+        milu_deer_domain::entities::FileSyncIndicator::Pending
+    );
     fs::write(remote_dir.join("report.txt"), b"remote edited version!").unwrap();
     set_mtime(&remote_dir.join("report.txt"), 1_750_000_200);
 
     let r3 = RunSyncCycleUseCase::new(&gateway, &repo, &local_fs)
+        .with_status_publisher(&status_server)
         .execute(task.id)
         .unwrap();
     assert_eq!(r3.error_count, 0);
@@ -463,6 +488,10 @@ fn two_way_sync_filters_transfers_deletes_and_creates_conflict_copies() {
         b"local edited version"
     );
     let conflict_name = conflict_local[0].file_name();
+    assert_eq!(
+        status_server.resolve_status(&conflict_local[0].path().to_string_lossy()),
+        milu_deer_domain::entities::FileSyncIndicator::Conflict
+    );
     assert_eq!(
         fs::read(remote_dir.join(&conflict_name)).unwrap(),
         b"local edited version"

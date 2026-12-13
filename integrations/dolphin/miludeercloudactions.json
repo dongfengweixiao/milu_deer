@@ -1,0 +1,15 @@
+{
+    "KPlugin": {
+        "Description": "On-demand cloud sync context menu actions for Milu Deer",
+        "Description[zh_CN]": "Milu Deer 按需同步右键菜单（下载/释放空间/始终本地）",
+        "Icon": "folder-cloud",
+        "License": "GPL-3.0-only",
+        "MimeTypes": [
+            "application/octet-stream",
+            "inode/directory"
+        ],
+        "Name": "Milu Deer On-Demand Sync Actions",
+        "Name[zh_CN]": "Milu Deer 按需同步操作",
+        "Version": "0.1.0"
+    }
+}

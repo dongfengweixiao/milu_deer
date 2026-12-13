@@ -9,7 +9,7 @@ use crate::crypto::{AccountCredentials, EnvelopeCipher, InMemoryMasterKeyStore, 
 use crate::fs::AppPaths;
 use crate::repositories::{JsonSyncRepository, TomlSettingsStore};
 use milu_deer_domain::entities::{
-    AppSettings, ConnectionType, FilterRule, LogQueryFilter, LogStatus, NasAccount,
+    AppSettings, CloudState, ConnectionType, FilterRule, LogQueryFilter, LogStatus, NasAccount,
     SyncActionCode, SyncLogEntry, SyncMode, SyncTask, SyncedEntryState, TaskStatus,
 };
 use milu_deer_domain::errors::DomainError;
@@ -280,6 +280,7 @@ impl SqliteSyncRepository {
                     local_blake3 TEXT NOT NULL,
                     remote_size INTEGER NOT NULL,
                     remote_mtime INTEGER NOT NULL,
+                    cloud_state INTEGER NOT NULL DEFAULT 1,
                     PRIMARY KEY (task_id, rel_path),
                     FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
                 )
@@ -320,6 +321,23 @@ impl SqliteSyncRepository {
                     .execute(&self.pool)
                     .await
                     .map_err(|e| DomainError::Storage(format!("初始化 SQLite 表结构失败: {e}")))?;
+            }
+
+            // Backwards-compatible migration for databases created before `cloud_state` existed
+            let cols = sqlx::query("PRAGMA table_info(task_sync_snapshots)")
+                .fetch_all(&self.pool)
+                .await
+                .map_err(sqlx_err)?;
+            let has_cloud_state = cols
+                .iter()
+                .any(|c| c.try_get::<String, _>("name").is_ok_and(|n| n == "cloud_state"));
+            if !has_cloud_state {
+                sqlx::query(
+                    "ALTER TABLE task_sync_snapshots ADD COLUMN cloud_state INTEGER NOT NULL DEFAULT 1",
+                )
+                .execute(&self.pool)
+                .await
+                .map_err(sqlx_err)?;
             }
             Ok(())
         })
@@ -698,6 +716,9 @@ impl SyncRepository for SqliteSyncRepository {
                     local_blake3: row.try_get("local_blake3").map_err(sqlx_err)?,
                     remote_size: row.try_get::<i64, _>("remote_size").map_err(sqlx_err)? as u64,
                     remote_mtime: row.try_get("remote_mtime").map_err(sqlx_err)?,
+                    cloud_state: CloudState::from_code(
+                        row.try_get::<i64, _>("cloud_state").unwrap_or(1) as u8,
+                    ),
                 });
             }
 
@@ -740,6 +761,9 @@ impl SyncRepository for SqliteSyncRepository {
                     local_blake3: s.try_get("local_blake3").map_err(sqlx_err)?,
                     remote_size: s.try_get::<i64, _>("remote_size").map_err(sqlx_err)? as u64,
                     remote_mtime: s.try_get("remote_mtime").map_err(sqlx_err)?,
+                    cloud_state: CloudState::from_code(
+                        s.try_get::<i64, _>("cloud_state").unwrap_or(1) as u8,
+                    ),
                 });
             }
 
@@ -863,8 +887,8 @@ impl SyncRepository for SqliteSyncRepository {
                     r#"
                     INSERT OR REPLACE INTO task_sync_snapshots (
                         task_id, rel_path, is_dir, local_size, local_mtime,
-                        local_blake3, remote_size, remote_mtime
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        local_blake3, remote_size, remote_mtime, cloud_state
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     "#,
                 )
                 .bind(task.id as i64)
@@ -875,6 +899,7 @@ impl SyncRepository for SqliteSyncRepository {
                 .bind(&entry.local_blake3)
                 .bind(entry.remote_size as i64)
                 .bind(entry.remote_mtime)
+                .bind(entry.cloud_state.code() as i64)
                 .execute(&mut *tx)
                 .await
                 .map_err(sqlx_err)?;

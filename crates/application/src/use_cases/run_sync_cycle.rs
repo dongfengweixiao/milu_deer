@@ -1,10 +1,12 @@
 use crate::use_cases::RefreshNasTokenUseCase;
 use milu_deer_domain::entities::{
-    LocalFileEntry, LogStatus, RemoteSyncEntry, SyncActionCode, SyncCycleReport, SyncLogEntry,
-    SyncMode, SyncedEntryState, TaskStatus, format_conflict_copy_name,
+    CloudState, LocalFileEntry, LogStatus, RemoteSyncEntry, SyncActionCode, SyncCycleReport,
+    SyncLogEntry, SyncMode, SyncTask, SyncedEntryState, TaskStatus, format_conflict_copy_name,
 };
 use milu_deer_domain::errors::DomainError;
-use milu_deer_domain::ports::{LocalFileSystem, NasGateway, SyncRepository, SyncTransferSession};
+use milu_deer_domain::ports::{
+    FileStatusPublisher, LocalFileSystem, NasGateway, SyncRepository, SyncTransferSession,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -142,11 +144,82 @@ pub struct RunSyncCycleUseCase<'a, G: NasGateway, R: SyncRepository, F: LocalFil
     gateway: &'a G,
     repo: &'a R,
     fs: &'a F,
+    status_publisher: Option<&'a dyn FileStatusPublisher>,
+    local_root_override: Option<&'a str>,
+    pending_cloud_deletions: Option<&'a BTreeSet<String>>,
 }
 
 impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCase<'a, G, R, F> {
     pub fn new(gateway: &'a G, repo: &'a R, fs: &'a F) -> Self {
-        Self { gateway, repo, fs }
+        Self {
+            gateway,
+            repo,
+            fs,
+            status_publisher: None,
+            local_root_override: None,
+            pending_cloud_deletions: None,
+        }
+    }
+
+    pub fn with_status_publisher(mut self, publisher: &'a dyn FileStatusPublisher) -> Self {
+        self.status_publisher = Some(publisher);
+        self
+    }
+
+    /// Overrides the physical local directory scanned & written during sync.
+    /// Used on Linux when `task.open_cloud == true` so the sync engine operates on the
+    /// backing cache directory instead of recursing through the mounted FUSE3 filesystem.
+    pub fn with_local_root_override(mut self, root: &'a str) -> Self {
+        self.local_root_override = Some(root);
+        self
+    }
+
+    /// Supplies relative paths of `CloudOnly` placeholders explicitly deleted by the user
+    /// through the FUSE3 virtual filesystem so the sync cycle propagates deletion to NAS.
+    pub fn with_pending_cloud_deletions(mut self, paths: &'a BTreeSet<String>) -> Self {
+        self.pending_cloud_deletions = Some(paths);
+        self
+    }
+
+    fn is_pending_cloud_deletion(&self, rel: &str) -> bool {
+        self.pending_cloud_deletions
+            .is_some_and(|set| set.contains(rel))
+    }
+
+    fn publish_task(&self, task: &SyncTask) {
+        if let Some(publisher) = self.status_publisher {
+            publisher.upsert_task(task);
+        }
+    }
+
+    fn publish_begin_cycle(&self, task: &SyncTask) {
+        if let Some(publisher) = self.status_publisher {
+            publisher.begin_sync_cycle(task.id);
+        }
+    }
+
+    fn publish_path_syncing(&self, task: &SyncTask, rel: &str) {
+        if let Some(publisher) = self.status_publisher {
+            publisher.mark_path_syncing(task.id, rel);
+        }
+    }
+
+    fn publish_path_synced(&self, task: &SyncTask, rel: &str, entry: Option<SyncedEntryState>) {
+        if let Some(publisher) = self.status_publisher {
+            publisher.mark_path_synced(task.id, rel, entry);
+        }
+    }
+
+    fn publish_path_error(&self, task: &SyncTask, rel: &str) {
+        if let Some(publisher) = self.status_publisher {
+            publisher.mark_path_error(task.id, rel);
+        }
+    }
+
+    fn publish_path_conflict(&self, task: &SyncTask, rel: &str) {
+        if let Some(publisher) = self.status_publisher {
+            publisher.mark_path_conflict(task.id, rel);
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -227,11 +300,17 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
             None
         };
 
-        // Ensure local root exists before scanning
-        if let Err(err) = self.fs.ensure_directory(&task.pc_path) {
+        let effective_local_root = self
+            .local_root_override
+            .unwrap_or(&task.pc_path)
+            .to_owned();
+
+        // Ensure local root (or FUSE3 backing cache root) exists before scanning
+        if let Err(err) = self.fs.ensure_directory(&effective_local_root) {
             task.status = TaskStatus::FailedLocalDir;
             task.last_error = Some(err.to_string());
             task.updated_at = now_ms();
+            self.publish_task(&task);
             let _ = self.repo.save_task(task);
             return Err(err);
         }
@@ -244,6 +323,8 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
             task.status = TaskStatus::Syncing;
             task.last_error = None;
             task.updated_at = now_ms();
+            self.publish_task(&task);
+            self.publish_begin_cycle(&task);
             let _ = self.repo.save_task(task.clone());
         }
 
@@ -251,13 +332,14 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
         let (local_entries, mut skipped_filtered) =
             match self
                 .fs
-                .scan_sync_tree(&task.pc_path, &task.filter_rule, &task.selective_paths)
+                .scan_sync_tree(&effective_local_root, &task.filter_rule, &task.selective_paths)
             {
                 Ok(v) => v,
                 Err(err) => {
                     task.status = TaskStatus::FailedLocalDir;
                     task.last_error = Some(err.to_string());
                     task.updated_at = now_ms();
+                    self.publish_task(&task);
                     let _ = self.repo.save_task(task);
                     return Err(err);
                 }
@@ -291,6 +373,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                                     };
                                     task.last_error = Some(err.to_string());
                                     task.updated_at = now_ms();
+                                    self.publish_task(&task);
                                     let _ = self.repo.save_task(task);
                                     return Err(err);
                                 }
@@ -303,6 +386,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                             };
                             task.last_error = Some(refresh_err.to_string());
                             task.updated_at = now_ms();
+                            self.publish_task(&task);
                             let _ = self.repo.save_task(task);
                             return Err(refresh_err);
                         }
@@ -315,6 +399,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                     };
                     task.last_error = Some(err.to_string());
                     task.updated_at = now_ms();
+                    self.publish_task(&task);
                     let _ = self.repo.save_task(task);
                     return Err(err);
                 }
@@ -368,22 +453,48 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
 
         // If already Completed, only switch status to Syncing when there is an actual diff to transfer
         if was_already_completed {
-            let has_potential_diff = local_map.len() != prev_map.len()
-                || remote_map.len() != prev_map.len()
-                || local_map.iter().any(|(k, l)| {
-                    prev_map.get(k).is_none_or(|p| {
-                        p.is_dir != l.is_dir || (!l.is_dir && local_changed_since_baseline(l, p))
+            let has_cloud_deletions = self
+                .pending_cloud_deletions
+                .is_some_and(|s| !s.is_empty());
+            let has_potential_diff = if task.mode == SyncMode::TwoWay && task.open_cloud {
+                has_cloud_deletions
+                    || remote_map.len() != prev_map.len()
+                    || local_map.iter().any(|(k, l)| {
+                        prev_map.get(k).is_none_or(|p| {
+                            p.is_dir != l.is_dir
+                                || p.cloud_state == CloudState::CloudOnly
+                                || (!l.is_dir && local_changed_since_baseline(l, p))
+                        })
                     })
-                })
-                || remote_map.iter().any(|(k, r)| {
-                    prev_map.get(k).is_none_or(|p| {
-                        p.is_dir != r.is_dir || (!r.is_dir && remote_changed_since_baseline(r, p))
+                    || remote_map.iter().any(|(k, r)| {
+                        prev_map.get(k).is_none_or(|p| {
+                            p.is_dir != r.is_dir || (!r.is_dir && remote_changed_since_baseline(r, p))
+                        })
                     })
-                });
+                    || prev_map.iter().any(|(k, p)| {
+                        !remote_map.contains_key(k)
+                            || (p.cloud_state != CloudState::CloudOnly && !local_map.contains_key(k))
+                    })
+            } else {
+                local_map.len() != prev_map.len()
+                    || remote_map.len() != prev_map.len()
+                    || local_map.iter().any(|(k, l)| {
+                        prev_map.get(k).is_none_or(|p| {
+                            p.is_dir != l.is_dir || (!l.is_dir && local_changed_since_baseline(l, p))
+                        })
+                    })
+                    || remote_map.iter().any(|(k, r)| {
+                        prev_map.get(k).is_none_or(|p| {
+                            p.is_dir != r.is_dir || (!r.is_dir && remote_changed_since_baseline(r, p))
+                        })
+                    })
+            };
             if has_potential_diff {
                 task.status = TaskStatus::Syncing;
                 task.last_error = None;
                 task.updated_at = now_ms();
+                self.publish_task(&task);
+                self.publish_begin_cycle(&task);
                 let _ = self.repo.save_task(task.clone());
             }
         }
@@ -403,12 +514,18 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
             let local = local_map.get(rel);
             let remote = remote_map.get(rel);
             let prev = prev_map.get(rel);
-            let local_full = join_local(&task.pc_path, rel);
+            let local_full = join_local(&effective_local_root, rel);
             let remote_full = join_remote(&remote_root, rel);
 
             match (task.mode, local, remote) {
                 // Both sides already have this directory
                 (_, Some(l), Some(r)) if l.is_dir && r.is_dir => {
+                    let preserved_state = prev
+                        .map(|p| match p.cloud_state {
+                            CloudState::Pinned => CloudState::Pinned,
+                            _ => CloudState::Hydrated,
+                        })
+                        .unwrap_or(CloudState::Hydrated);
                     next_snapshot.insert(
                         rel.clone(),
                         SyncedEntryState {
@@ -419,6 +536,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                             local_blake3: String::new(),
                             remote_size: 0,
                             remote_mtime: r.mtime,
+                            cloud_state: preserved_state,
                         },
                     );
                 }
@@ -428,6 +546,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                         // Existed previously and was removed on NAS -> schedule local dir deletion
                         dirs_to_delete_local.push(rel.clone());
                     } else {
+                        self.publish_path_syncing(&task, rel);
                         match session.create_dir(&remote_full, l.mtime.max(now_secs())) {
                             Ok(()) => {
                                 stats.dirs_created += 1;
@@ -442,21 +561,22 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                                     0,
                                     None,
                                 );
-                                next_snapshot.insert(
-                                    rel.clone(),
-                                    SyncedEntryState {
-                                        rel_path: rel.clone(),
-                                        is_dir: true,
-                                        local_size: 0,
-                                        local_mtime: l.mtime,
-                                        local_blake3: String::new(),
-                                        remote_size: 0,
-                                        remote_mtime: l.mtime,
-                                    },
-                                );
+                                let snap = SyncedEntryState {
+                                    rel_path: rel.clone(),
+                                    is_dir: true,
+                                    local_size: 0,
+                                    local_mtime: l.mtime,
+                                    local_blake3: String::new(),
+                                    remote_size: 0,
+                                    remote_mtime: l.mtime,
+                                    cloud_state: CloudState::Hydrated,
+                                };
+                                self.publish_path_synced(&task, rel, Some(snap.clone()));
+                                next_snapshot.insert(rel.clone(), snap);
                             }
                             Err(e) => {
                                 stats.error_count += 1;
+                                self.publish_path_error(&task, rel);
                                 self.log_action(
                                     task.id,
                                     &task.name,
@@ -474,10 +594,29 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                 }
                 // Two-way: remote-only dir
                 (SyncMode::TwoWay, None, Some(r)) if r.is_dir => {
-                    if prev.is_some() {
+                    let is_cloud_placeholder = task.open_cloud
+                        && prev.is_none_or(|p| p.cloud_state == CloudState::CloudOnly)
+                        && !self.is_pending_cloud_deletion(rel);
+                    if is_cloud_placeholder {
+                        // On-demand cloud mode: expose remote directory virtually without creating cache dir
+                        next_snapshot.insert(
+                            rel.clone(),
+                            SyncedEntryState {
+                                rel_path: rel.clone(),
+                                is_dir: true,
+                                local_size: 0,
+                                local_mtime: 0,
+                                local_blake3: String::new(),
+                                remote_size: 0,
+                                remote_mtime: r.mtime,
+                                cloud_state: CloudState::CloudOnly,
+                            },
+                        );
+                    } else if prev.is_some() {
                         // Existed previously and was removed locally -> schedule remote dir deletion
                         dirs_to_delete_remote.push(rel.clone());
                     } else {
+                        self.publish_path_syncing(&task, rel);
                         match self.fs.create_local_dir(&local_full) {
                             Ok(()) => {
                                 stats.dirs_created += 1;
@@ -492,21 +631,22 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                                     0,
                                     None,
                                 );
-                                next_snapshot.insert(
-                                    rel.clone(),
-                                    SyncedEntryState {
-                                        rel_path: rel.clone(),
-                                        is_dir: true,
-                                        local_size: 0,
-                                        local_mtime: r.mtime,
-                                        local_blake3: String::new(),
-                                        remote_size: 0,
-                                        remote_mtime: r.mtime,
-                                    },
-                                );
+                                let snap = SyncedEntryState {
+                                    rel_path: rel.clone(),
+                                    is_dir: true,
+                                    local_size: 0,
+                                    local_mtime: r.mtime,
+                                    local_blake3: String::new(),
+                                    remote_size: 0,
+                                    remote_mtime: r.mtime,
+                                    cloud_state: CloudState::Hydrated,
+                                };
+                                self.publish_path_synced(&task, rel, Some(snap.clone()));
+                                next_snapshot.insert(rel.clone(), snap);
                             }
                             Err(e) => {
                                 stats.error_count += 1;
+                                self.publish_path_error(&task, rel);
                                 self.log_action(
                                     task.id,
                                     &task.name,
@@ -524,6 +664,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                 }
                 // DownloadOnly: remote-only dir -> create locally
                 (SyncMode::DownloadOnly, None, Some(r)) if r.is_dir => {
+                    self.publish_path_syncing(&task, rel);
                     match self.fs.create_local_dir(&local_full) {
                         Ok(()) => {
                             stats.dirs_created += 1;
@@ -538,21 +679,22 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                                 0,
                                 None,
                             );
-                            next_snapshot.insert(
-                                rel.clone(),
-                                SyncedEntryState {
-                                    rel_path: rel.clone(),
-                                    is_dir: true,
-                                    local_size: 0,
-                                    local_mtime: r.mtime,
-                                    local_blake3: String::new(),
-                                    remote_size: 0,
-                                    remote_mtime: r.mtime,
-                                },
-                            );
+                            let snap = SyncedEntryState {
+                                rel_path: rel.clone(),
+                                is_dir: true,
+                                local_size: 0,
+                                local_mtime: r.mtime,
+                                local_blake3: String::new(),
+                                remote_size: 0,
+                                remote_mtime: r.mtime,
+                                cloud_state: CloudState::Hydrated,
+                            };
+                            self.publish_path_synced(&task, rel, Some(snap.clone()));
+                            next_snapshot.insert(rel.clone(), snap);
                         }
                         Err(e) => {
                             stats.error_count += 1;
+                            self.publish_path_error(&task, rel);
                             self.log_action(
                                 task.id,
                                 &task.name,
@@ -575,6 +717,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                 }
                 // UploadOnly: local-only dir -> create on NAS
                 (SyncMode::UploadOnly, Some(l), None) if l.is_dir => {
+                    self.publish_path_syncing(&task, rel);
                     match session.create_dir(&remote_full, l.mtime.max(now_secs())) {
                         Ok(()) => {
                             stats.dirs_created += 1;
@@ -589,21 +732,22 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                                 0,
                                 None,
                             );
-                            next_snapshot.insert(
-                                rel.clone(),
-                                SyncedEntryState {
-                                    rel_path: rel.clone(),
-                                    is_dir: true,
-                                    local_size: 0,
-                                    local_mtime: l.mtime,
-                                    local_blake3: String::new(),
-                                    remote_size: 0,
-                                    remote_mtime: l.mtime,
-                                },
-                            );
+                            let snap = SyncedEntryState {
+                                rel_path: rel.clone(),
+                                is_dir: true,
+                                local_size: 0,
+                                local_mtime: l.mtime,
+                                local_blake3: String::new(),
+                                remote_size: 0,
+                                remote_mtime: l.mtime,
+                                cloud_state: CloudState::Hydrated,
+                            };
+                            self.publish_path_synced(&task, rel, Some(snap.clone()));
+                            next_snapshot.insert(rel.clone(), snap);
                         }
                         Err(e) => {
                             stats.error_count += 1;
+                            self.publish_path_error(&task, rel);
                             self.log_action(
                                 task.id,
                                 &task.name,
@@ -642,7 +786,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
             let local = local_map.get(rel).filter(|e| !e.is_dir);
             let remote = remote_map.get(rel).filter(|e| !e.is_dir);
             let prev = prev_map.get(rel).filter(|e| !e.is_dir);
-            let local_full = join_local(&task.pc_path, rel);
+            let local_full = join_local(&effective_local_root, rel);
             let remote_full = join_remote(&remote_root, rel);
             let name = file_name_of(rel);
 
@@ -650,6 +794,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                 SyncMode::TwoWay => {
                     self.reconcile_two_way_file(
                         &task,
+                        &effective_local_root,
                         session.as_mut(),
                         rel,
                         &name,
@@ -668,6 +813,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                 SyncMode::DownloadOnly => {
                     self.reconcile_download_only_file(
                         &task,
+                        &effective_local_root,
                         session.as_mut(),
                         rel,
                         &name,
@@ -710,7 +856,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
             if has_surviving_child {
                 continue;
             }
-            let local_full = join_local(&task.pc_path, &rel);
+            let local_full = join_local(&effective_local_root, &rel);
             let name = file_name_of(&rel);
             match self.fs.delete_local_path(&local_full, true) {
                 Ok(true) => {
@@ -797,7 +943,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
         if stats.downloaded_count > 0 {
             if let Ok((fresh_local, _)) =
                 self.fs
-                    .scan_sync_tree(&task.pc_path, &task.filter_rule, &task.selective_paths)
+                    .scan_sync_tree(&effective_local_root, &task.filter_rule, &task.selective_paths)
             {
                 for entry in fresh_local {
                     if let Some(snap) = next_snapshot.get_mut(&entry.rel_path) {
@@ -850,7 +996,8 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                 None
             };
             task.updated_at = ts;
-            self.repo.save_task(task)?;
+            let saved = self.repo.save_task(task)?;
+            self.publish_task(&saved);
 
             // Enforce log cleanup policy automatically
             let _ = self
@@ -897,10 +1044,12 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
         local_full: &str,
         remote_full: &str,
         local: &LocalFileEntry,
+        cloud_state: CloudState,
         upload_limit_bps: Option<u64>,
         stats: &mut CycleStats,
         next_snapshot: &mut BTreeMap<String, SyncedEntryState>,
     ) {
+        self.publish_path_syncing(task, rel);
         match session.upload_file(local_full, remote_full, local.mtime, upload_limit_bps) {
             Ok((remote_mtime, bytes)) => {
                 stats.uploaded_count += 1;
@@ -916,21 +1065,22 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                     local.size,
                     None,
                 );
-                next_snapshot.insert(
-                    rel.to_owned(),
-                    SyncedEntryState {
-                        rel_path: rel.to_owned(),
-                        is_dir: false,
-                        local_size: local.size,
-                        local_mtime: local.mtime,
-                        local_blake3: local.blake3_hex.clone(),
-                        remote_size: local.size,
-                        remote_mtime,
-                    },
-                );
+                let snap = SyncedEntryState {
+                    rel_path: rel.to_owned(),
+                    is_dir: false,
+                    local_size: local.size,
+                    local_mtime: local.mtime,
+                    local_blake3: local.blake3_hex.clone(),
+                    remote_size: local.size,
+                    remote_mtime,
+                    cloud_state,
+                };
+                self.publish_path_synced(task, rel, Some(snap.clone()));
+                next_snapshot.insert(rel.to_owned(), snap);
             }
             Err(e) => {
                 stats.error_count += 1;
+                self.publish_path_error(task, rel);
                 self.log_action(
                     task.id,
                     &task.name,
@@ -950,17 +1100,25 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
     fn do_download(
         &self,
         task: &milu_deer_domain::entities::SyncTask,
+        effective_local_root: &str,
         session: &mut dyn SyncTransferSession,
         rel: &str,
         name: &str,
         local_full: &str,
         remote_full: &str,
         remote: &RemoteSyncEntry,
+        cloud_state: CloudState,
         download_limit_bps: Option<u64>,
         stats: &mut CycleStats,
         next_snapshot: &mut BTreeMap<String, SyncedEntryState>,
     ) {
-        match session.download_file(remote_full, &task.pc_path, local_full, download_limit_bps) {
+        self.publish_path_syncing(task, rel);
+        match session.download_file(
+            remote_full,
+            effective_local_root,
+            local_full,
+            download_limit_bps,
+        ) {
             Ok((remote_mtime, bytes)) => {
                 let effective_mtime = if remote_mtime > 0 {
                     remote_mtime
@@ -981,21 +1139,22 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                     remote.size,
                     None,
                 );
-                next_snapshot.insert(
-                    rel.to_owned(),
-                    SyncedEntryState {
-                        rel_path: rel.to_owned(),
-                        is_dir: false,
-                        local_size: remote.size,
-                        local_mtime: effective_mtime,
-                        local_blake3: String::new(),
-                        remote_size: remote.size,
-                        remote_mtime: effective_mtime,
-                    },
-                );
+                let snap = SyncedEntryState {
+                    rel_path: rel.to_owned(),
+                    is_dir: false,
+                    local_size: remote.size,
+                    local_mtime: effective_mtime,
+                    local_blake3: String::new(),
+                    remote_size: remote.size,
+                    remote_mtime: effective_mtime,
+                    cloud_state,
+                };
+                self.publish_path_synced(task, rel, Some(snap.clone()));
+                next_snapshot.insert(rel.to_owned(), snap);
             }
             Err(e) => {
                 stats.error_count += 1;
+                self.publish_path_error(task, rel);
                 self.log_action(
                     task.id,
                     &task.name,
@@ -1015,6 +1174,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
     fn reconcile_two_way_file(
         &self,
         task: &milu_deer_domain::entities::SyncTask,
+        effective_local_root: &str,
         session: &mut dyn SyncTransferSession,
         rel: &str,
         name: &str,
@@ -1029,8 +1189,15 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
         stats: &mut CycleStats,
         next_snapshot: &mut BTreeMap<String, SyncedEntryState>,
     ) {
+        let kept_local_state = prev
+            .map(|p| match p.cloud_state {
+                CloudState::Pinned => CloudState::Pinned,
+                _ => CloudState::Hydrated,
+            })
+            .unwrap_or(CloudState::Hydrated);
+
         match (local, remote, prev) {
-            // New local file -> upload
+            // New local file -> upload (remains Hydrated locally per fnOS on-demand spec)
             (Some(l), None, None) => {
                 self.do_upload(
                     task,
@@ -1040,6 +1207,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                     local_full,
                     remote_full,
                     l,
+                    CloudState::Hydrated,
                     upload_limit_bps,
                     stats,
                     next_snapshot,
@@ -1047,7 +1215,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
             }
             // Local exists, remote missing, existed before -> remote deleted it!
             (Some(l), None, Some(p)) => {
-                if local_changed_since_baseline(l, p) {
+                if p.cloud_state == CloudState::CloudOnly || local_changed_since_baseline(l, p) {
                     // Local modified after remote delete -> upload local version
                     self.do_upload(
                         task,
@@ -1057,6 +1225,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                         local_full,
                         remote_full,
                         l,
+                        kept_local_state,
                         upload_limit_bps,
                         stats,
                         next_snapshot,
@@ -1080,6 +1249,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                         }
                         Err(e) => {
                             stats.error_count += 1;
+                            self.publish_path_error(task, rel);
                             self.log_action(
                                 task.id,
                                 &task.name,
@@ -1095,37 +1265,89 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                     }
                 }
             }
-            // New remote file -> download
+            // New remote file -> placeholder if open_cloud, otherwise download
             (None, Some(r), None) => {
-                self.do_download(
-                    task,
-                    session,
-                    rel,
-                    name,
-                    local_full,
-                    remote_full,
-                    r,
-                    download_limit_bps,
-                    stats,
-                    next_snapshot,
-                );
-            }
-            // Remote exists, local missing, existed before -> local deleted it!
-            (None, Some(r), Some(p)) => {
-                if remote_changed_since_baseline(r, p) {
-                    // Remote modified after local delete -> download remote version
+                if task.open_cloud {
+                    let snap = SyncedEntryState {
+                        rel_path: rel.to_owned(),
+                        is_dir: false,
+                        local_size: 0,
+                        local_mtime: 0,
+                        local_blake3: String::new(),
+                        remote_size: r.size,
+                        remote_mtime: r.mtime,
+                        cloud_state: CloudState::CloudOnly,
+                    };
+                    next_snapshot.insert(rel.to_owned(), snap);
+                } else {
                     self.do_download(
                         task,
+                        effective_local_root,
                         session,
                         rel,
                         name,
                         local_full,
                         remote_full,
                         r,
+                        CloudState::Hydrated,
                         download_limit_bps,
                         stats,
                         next_snapshot,
                     );
+                }
+            }
+            // Remote exists, local missing, existed before
+            (None, Some(r), Some(p)) => {
+                if task.open_cloud
+                    && p.cloud_state == CloudState::CloudOnly
+                    && !self.is_pending_cloud_deletion(rel)
+                {
+                    // Still an un-downloaded cloud placeholder; keep virtual entry up to date
+                    next_snapshot.insert(
+                        rel.to_owned(),
+                        SyncedEntryState {
+                            rel_path: rel.to_owned(),
+                            is_dir: false,
+                            local_size: 0,
+                            local_mtime: 0,
+                            local_blake3: String::new(),
+                            remote_size: r.size,
+                            remote_mtime: r.mtime,
+                            cloud_state: CloudState::CloudOnly,
+                        },
+                    );
+                } else if remote_changed_since_baseline(r, p) {
+                    if task.open_cloud {
+                        next_snapshot.insert(
+                            rel.to_owned(),
+                            SyncedEntryState {
+                                rel_path: rel.to_owned(),
+                                is_dir: false,
+                                local_size: 0,
+                                local_mtime: 0,
+                                local_blake3: String::new(),
+                                remote_size: r.size,
+                                remote_mtime: r.mtime,
+                                cloud_state: CloudState::CloudOnly,
+                            },
+                        );
+                    } else {
+                        // Remote modified after local delete -> download remote version
+                        self.do_download(
+                            task,
+                            effective_local_root,
+                            session,
+                            rel,
+                            name,
+                            local_full,
+                            remote_full,
+                            r,
+                            CloudState::Hydrated,
+                            download_limit_bps,
+                            stats,
+                            next_snapshot,
+                        );
+                    }
                 } else {
                     // Local deleted and remote unchanged -> delete remote file
                     match session.delete_path(remote_full) {
@@ -1145,6 +1367,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                         }
                         Err(e) => {
                             stats.error_count += 1;
+                            self.publish_path_error(task, rel);
                             self.log_action(
                                 task.id,
                                 &task.name,
@@ -1162,7 +1385,8 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
             }
             // Both exist with baseline -> three-way compare
             (Some(l), Some(r), Some(p)) => {
-                let l_mod = local_changed_since_baseline(l, p);
+                let l_mod = p.cloud_state == CloudState::CloudOnly
+                    || local_changed_since_baseline(l, p);
                 let r_mod = remote_changed_since_baseline(r, p);
                 match (l_mod, r_mod) {
                     (false, false) => {
@@ -1176,6 +1400,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                                 local_blake3: l.blake3_hex.clone(),
                                 remote_size: r.size,
                                 remote_mtime: r.mtime,
+                                cloud_state: kept_local_state,
                             },
                         );
                     }
@@ -1188,6 +1413,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                             local_full,
                             remote_full,
                             l,
+                            kept_local_state,
                             upload_limit_bps,
                             stats,
                             next_snapshot,
@@ -1196,12 +1422,14 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                     (false, true) => {
                         self.do_download(
                             task,
+                            effective_local_root,
                             session,
                             rel,
                             name,
                             local_full,
                             remote_full,
                             r,
+                            kept_local_state,
                             download_limit_bps,
                             stats,
                             next_snapshot,
@@ -1215,11 +1443,12 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                             Some(parent) => format!("{parent}/{conflict_name}"),
                             None => conflict_name.clone(),
                         };
-                        let conflict_local_full = join_local(&task.pc_path, &conflict_rel);
+                        let conflict_local_full = join_local(effective_local_root, &conflict_rel);
                         let conflict_remote_full = join_remote(remote_root, &conflict_rel);
 
                         if let Err(e) = self.fs.copy_local_file(local_full, &conflict_local_full) {
                             stats.error_count += 1;
+                            self.publish_path_error(task, rel);
                             self.log_action(
                                 task.id,
                                 &task.name,
@@ -1235,6 +1464,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                         }
 
                         stats.conflict_count += 1;
+                        self.publish_path_conflict(task, &conflict_rel);
                         self.log_action(
                             task.id,
                             &task.name,
@@ -1264,6 +1494,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                             &conflict_local_full,
                             &conflict_remote_full,
                             &conflict_local_entry,
+                            CloudState::Hydrated,
                             upload_limit_bps,
                             stats,
                             next_snapshot,
@@ -1272,12 +1503,14 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                         // Download NAS version into original path
                         self.do_download(
                             task,
+                            effective_local_root,
                             session,
                             rel,
                             name,
                             local_full,
                             remote_full,
                             r,
+                            kept_local_state,
                             download_limit_bps,
                             stats,
                             next_snapshot,
@@ -1298,6 +1531,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                             local_blake3: l.blake3_hex.clone(),
                             remote_size: r.size,
                             remote_mtime: r.mtime,
+                            cloud_state: CloudState::Hydrated,
                         },
                     );
                 } else if l.mtime > r.mtime {
@@ -1309,6 +1543,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                         local_full,
                         remote_full,
                         l,
+                        CloudState::Hydrated,
                         upload_limit_bps,
                         stats,
                         next_snapshot,
@@ -1316,12 +1551,14 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                 } else {
                     self.do_download(
                         task,
+                        effective_local_root,
                         session,
                         rel,
                         name,
                         local_full,
                         remote_full,
                         r,
+                        CloudState::Hydrated,
                         download_limit_bps,
                         stats,
                         next_snapshot,
@@ -1336,6 +1573,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
     fn reconcile_download_only_file(
         &self,
         task: &milu_deer_domain::entities::SyncTask,
+        effective_local_root: &str,
         session: &mut dyn SyncTransferSession,
         rel: &str,
         name: &str,
@@ -1353,12 +1591,14 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
             (None, Some(r)) => {
                 self.do_download(
                     task,
+                    effective_local_root,
                     session,
                     rel,
                     name,
                     local_full,
                     remote_full,
                     r,
+                    CloudState::Hydrated,
                     download_limit_bps,
                     stats,
                     next_snapshot,
@@ -1376,12 +1616,14 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                 if needs_download {
                     self.do_download(
                         task,
+                        effective_local_root,
                         session,
                         rel,
                         name,
                         local_full,
                         remote_full,
                         r,
+                        CloudState::Hydrated,
                         download_limit_bps,
                         stats,
                         next_snapshot,
@@ -1397,6 +1639,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                             local_blake3: l.blake3_hex.clone(),
                             remote_size: r.size,
                             remote_mtime: r.mtime,
+                            cloud_state: CloudState::Hydrated,
                         },
                     );
                 }
@@ -1422,6 +1665,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                         }
                         Err(e) => {
                             stats.error_count += 1;
+                            self.publish_path_error(task, rel);
                             self.log_action(
                                 task.id,
                                 &task.name,
@@ -1468,6 +1712,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                     local_full,
                     remote_full,
                     l,
+                    CloudState::Hydrated,
                     upload_limit_bps,
                     stats,
                     next_snapshot,
@@ -1491,6 +1736,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                         local_full,
                         remote_full,
                         l,
+                        CloudState::Hydrated,
                         upload_limit_bps,
                         stats,
                         next_snapshot,
@@ -1506,6 +1752,7 @@ impl<'a, G: NasGateway, R: SyncRepository, F: LocalFileSystem> RunSyncCycleUseCa
                             local_blake3: l.blake3_hex.clone(),
                             remote_size: r.size,
                             remote_mtime: r.mtime,
+                            cloud_state: CloudState::Hydrated,
                         },
                     );
                 }

@@ -360,6 +360,37 @@ pub struct RemoteSyncEntry {
     pub ctime: i64,
 }
 
+/// Local hydration state of an entry in an on-demand sync (`open_cloud = true`) task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[repr(u8)]
+pub enum CloudState {
+    /// Entry exists only on the remote NAS and is exposed locally as a zero-byte FUSE3 placeholder.
+    CloudOnly = 0,
+    /// File data is stored locally in the backing cache and may be dehydrated to free space.
+    #[default]
+    Hydrated = 1,
+    /// File data is pinned locally ("始终存储本地") and protected from automatic dehydration.
+    Pinned = 2,
+}
+
+impl CloudState {
+    pub fn code(&self) -> u8 {
+        *self as u8
+    }
+
+    pub fn from_code(code: u8) -> Self {
+        match code {
+            0 => Self::CloudOnly,
+            2 => Self::Pinned,
+            _ => Self::Hydrated,
+        }
+    }
+
+    pub fn is_local_available(&self) -> bool {
+        !matches!(self, Self::CloudOnly)
+    }
+}
+
 /// Per-path baseline snapshot recorded after each sync cycle for three-way reconciliation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncedEntryState {
@@ -370,6 +401,7 @@ pub struct SyncedEntryState {
     pub local_blake3: String,
     pub remote_size: u64,
     pub remote_mtime: i64,
+    pub cloud_state: CloudState,
 }
 
 /// Summary of a single sync reconciliation pass.

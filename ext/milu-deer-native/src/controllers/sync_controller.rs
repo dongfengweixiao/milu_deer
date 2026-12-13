@@ -5,25 +5,31 @@
 use milu_deer_application::dto::{CreateTaskInput, UpdateTaskInput};
 use milu_deer_application::use_cases::{
     BrowseRemoteDirsUseCase, ConnectNasUseCase, CreateRemoteDirUseCase, CreateTaskUseCase,
-    DeleteNasAccountUseCase, DiscoverLanDevicesUseCase, GetBootstrapUseCase, ManageLogsUseCase,
-    ManageSettingsUseCase, MutateTaskStateUseCase, ProbeNasServerUseCase, RunSyncCycleUseCase,
-    UpdateTaskUseCase,
+    DeleteNasAccountUseCase, DiscoverLanDevicesUseCase, GetBootstrapUseCase,
+    ManageCloudFileUseCase, ManageLogsUseCase, ManageSettingsUseCase, MutateTaskStateUseCase,
+    ProbeNasServerUseCase, RunSyncCycleUseCase, UpdateTaskUseCase,
 };
 use milu_deer_domain::entities::{
-    AppSettings, FilterRule, LogQueryFilter, LogStatus, NasAccount, RemoteDirEntry, SyncLogEntry,
-    SyncMode, SyncTask, TaskStatus,
+    AppSettings, CloudVfsAction, FilterRule, LogQueryFilter, LogStatus, NasAccount, RemoteDirEntry,
+    SyncLogEntry, SyncMode, SyncTask, SyncedEntryState, TaskStatus,
 };
-use milu_deer_domain::ports::{LocalFileSystem, SyncRepository};
-use milu_deer_infrastructure::fs::{StdLocalFileSystem, load_env_prefill};
+use milu_deer_domain::errors::DomainError;
+use milu_deer_domain::ports::{
+    CloudActionHandler, FileStatusPublisher, LocalFileSystem, SyncRepository,
+};
+use milu_deer_infrastructure::fs::{AppPaths, StdLocalFileSystem, load_env_prefill};
 use milu_deer_infrastructure::logging::init_default_logging;
 use milu_deer_infrastructure::network::FnosNasGateway;
 use milu_deer_infrastructure::repositories::SqliteSyncRepository;
+use milu_deer_infrastructure::shell::DolphinStatusServer;
+use milu_deer_infrastructure::vfs::{CloudHydrator, LinuxFuseVfsManager};
 use nsh_core::prelude::*;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const AUTO_SYNC_POLL_INTERVAL_MS: u64 = 3_000;
@@ -221,6 +227,90 @@ struct SettingsPayload {
     global_download_speed_limit: i64,
 }
 
+/// Bridges FUSE3 on-demand hydration callbacks and file manager context-menu actions
+/// (`Hydrate`/`Dehydrate`/`Pin`/`Unpin`) to [`ManageCloudFileUseCase`].
+struct SyncControllerCloudBridge {
+    gateway: Arc<FnosNasGateway>,
+    repo: Arc<SqliteSyncRepository>,
+    fs: Arc<StdLocalFileSystem>,
+    status_server: Arc<DolphinStatusServer>,
+    sync_lock: Arc<Mutex<()>>,
+    worker_wakeup: Arc<(Mutex<u64>, Condvar)>,
+    vfs_manager: Mutex<Weak<LinuxFuseVfsManager>>,
+}
+
+impl SyncControllerCloudBridge {
+    fn set_vfs_manager(&self, manager: &Arc<LinuxFuseVfsManager>) {
+        if let Ok(mut guard) = self.vfs_manager.lock() {
+            *guard = Arc::downgrade(manager);
+        }
+    }
+
+    fn wake_worker(&self) {
+        let (lock, cvar) = &*self.worker_wakeup;
+        if let Ok(mut seq) = lock.lock() {
+            *seq = seq.wrapping_add(1);
+            cvar.notify_all();
+        }
+    }
+}
+
+impl CloudHydrator for SyncControllerCloudBridge {
+    fn hydrate(
+        &self,
+        task_id: u64,
+        rel_path: &str,
+        cache_root: &Path,
+    ) -> Result<SyncedEntryState, DomainError> {
+        let _guard = self
+            .sync_lock
+            .lock()
+            .map_err(|_| DomainError::Storage("同步调度器锁异常".into()))?;
+        ManageCloudFileUseCase::new(self.gateway.as_ref(), self.repo.as_ref(), self.fs.as_ref())
+            .with_status_publisher(self.status_server.as_ref())
+            .hydrate_file_on_demand(task_id, rel_path, &cache_root.to_string_lossy())
+    }
+
+    fn notify_local_change(&self, _task_id: u64) {
+        self.wake_worker();
+    }
+}
+
+impl CloudActionHandler for SyncControllerCloudBridge {
+    fn handle_cloud_action(
+        &self,
+        abs_path: &str,
+        action: CloudVfsAction,
+    ) -> Result<String, DomainError> {
+        let vfs = self
+            .vfs_manager
+            .lock()
+            .ok()
+            .and_then(|w| w.upgrade())
+            .ok_or_else(|| DomainError::Storage("按需同步 VFS 管理器未初始化".into()))?;
+        let (task_id, rel_path, cache_root) = vfs
+            .resolve_abs_path(abs_path)
+            .ok_or_else(|| DomainError::NotFound(format!("路径不属于已挂载的按需同步任务：{abs_path}")))?;
+
+        let _guard = self
+            .sync_lock
+            .lock()
+            .map_err(|_| DomainError::Storage("同步调度器忙，请稍后重试".into()))?;
+        let result = ManageCloudFileUseCase::new(
+            self.gateway.as_ref(),
+            self.repo.as_ref(),
+            self.fs.as_ref(),
+        )
+        .with_status_publisher(self.status_server.as_ref())
+        .execute_action(task_id, &rel_path, &cache_root.to_string_lossy(), action)?;
+
+        if let Ok(Some(updated_task)) = self.repo.get_task(task_id) {
+            vfs.sync_task(&updated_task);
+        }
+        Ok(result.summary)
+    }
+}
+
 /// Composition root controller exposed to TSX as `SyncController`.
 ///
 /// Runs a non-blocking background auto-sync worker (polling every 3s and waking
@@ -231,6 +321,8 @@ pub struct SyncController {
     gateway: Arc<FnosNasGateway>,
     repo: Arc<SqliteSyncRepository>,
     fs: Arc<StdLocalFileSystem>,
+    status_server: Arc<DolphinStatusServer>,
+    vfs_manager: Arc<LinuxFuseVfsManager>,
     sync_lock: Arc<Mutex<()>>,
     worker_stop: Arc<AtomicBool>,
     worker_wakeup: Arc<(Mutex<u64>, Condvar)>,
@@ -260,6 +352,8 @@ impl SyncController {
         gateway: Arc<FnosNasGateway>,
         repo: Arc<SqliteSyncRepository>,
         fs: Arc<StdLocalFileSystem>,
+        status_server: Arc<DolphinStatusServer>,
+        vfs_manager: Arc<LinuxFuseVfsManager>,
         sync_lock: Arc<Mutex<()>>,
         worker_stop: Arc<AtomicBool>,
         worker_wakeup: Arc<(Mutex<u64>, Condvar)>,
@@ -306,24 +400,44 @@ impl SyncController {
                                 break;
                             };
                             // Re-check task status inside the lock in case it was paused or deleted
-                            let active = repo
+                            let Some(current_task) = repo
                                 .get_task(task.id)
                                 .ok()
                                 .flatten()
-                                .is_some_and(|t| t.status != TaskStatus::Paused);
-                            if !active {
+                                .filter(|t| t.status != TaskStatus::Paused)
+                            else {
                                 continue;
-                            }
+                            };
 
-                            match RunSyncCycleUseCase::new(
+                            let is_cloud = current_task.mode == SyncMode::TwoWay
+                                && current_task.open_cloud;
+                            let effective_root = vfs_manager.effective_local_root(&current_task);
+                            let pending_deletions = if is_cloud {
+                                vfs_manager.take_pending_cloud_deletions(current_task.id)
+                            } else {
+                                Default::default()
+                            };
+
+                            let mut use_case = RunSyncCycleUseCase::new(
                                 gateway.as_ref(),
                                 repo.as_ref(),
                                 fs.as_ref(),
                             )
-                            .execute(task.id)
-                            {
+                            .with_status_publisher(status_server.as_ref());
+                            if is_cloud {
+                                use_case = use_case
+                                    .with_local_root_override(&effective_root)
+                                    .with_pending_cloud_deletions(&pending_deletions);
+                            }
+
+                            match use_case.execute(current_task.id) {
                                 Ok(report) if report.error_count == 0 => {
                                     error_backoff.remove(&task.id);
+                                    if is_cloud {
+                                        if let Ok(Some(refreshed)) = repo.get_task(task.id) {
+                                            vfs_manager.sync_task(&refreshed);
+                                        }
+                                    }
                                     if report.uploaded_count > 0
                                         || report.downloaded_count > 0
                                         || report.deleted_local_count > 0
@@ -340,6 +454,11 @@ impl SyncController {
                                     }
                                 }
                                 Ok(report) => {
+                                    if is_cloud {
+                                        if let Ok(Some(refreshed)) = repo.get_task(task.id) {
+                                            vfs_manager.sync_task(&refreshed);
+                                        }
+                                    }
                                     tracing::warn!(
                                         task_id = task.id,
                                         errors = report.error_count,
@@ -353,6 +472,12 @@ impl SyncController {
                                     );
                                 }
                                 Err(err) => {
+                                    if is_cloud {
+                                        vfs_manager.restore_pending_cloud_deletions(
+                                            current_task.id,
+                                            pending_deletions,
+                                        );
+                                    }
                                     tracing::error!(
                                         task_id = task.id,
                                         error = %err,
@@ -414,11 +539,51 @@ impl SyncController {
             || std::env::var("MILU_DEER_DISABLE_AUTO_SYNC")
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false);
+        let disable_status_server = disable_auto
+            || std::env::var("MILU_DEER_DISABLE_STATUS_SERVER")
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                .unwrap_or(false);
+
+        let status_server = Arc::new(if disable_status_server {
+            DolphinStatusServer::disabled()
+        } else {
+            DolphinStatusServer::start_default()
+        });
+
+        let cloud_bridge = Arc::new(SyncControllerCloudBridge {
+            gateway: Arc::clone(&gateway),
+            repo: Arc::clone(&repo),
+            fs: Arc::clone(&fs),
+            status_server: Arc::clone(&status_server),
+            sync_lock: Arc::clone(&sync_lock),
+            worker_wakeup: Arc::clone(&worker_wakeup),
+            vfs_manager: Mutex::new(Weak::new()),
+        });
+        let enable_kernel_fuse = cfg!(target_os = "linux")
+            && !disable_auto
+            && !std::env::var("MILU_DEER_DISABLE_FUSE")
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                .unwrap_or(false);
+        let vfs_manager = Arc::new(LinuxFuseVfsManager::new(
+            AppPaths::resolve_default().cloud_cache_dir,
+            Arc::clone(&cloud_bridge) as Arc<dyn CloudHydrator>,
+            enable_kernel_fuse,
+        ));
+        cloud_bridge.set_vfs_manager(&vfs_manager);
+        status_server.set_cloud_action_handler(cloud_bridge);
+
+        if let Ok(tasks) = repo.list_tasks() {
+            status_server.sync_tasks_snapshot(&tasks);
+            vfs_manager.sync_all_tasks(&tasks);
+        }
+
         if !disable_auto {
             Self::spawn_background_worker(
                 Arc::clone(&gateway),
                 Arc::clone(&repo),
                 Arc::clone(&fs),
+                Arc::clone(&status_server),
+                Arc::clone(&vfs_manager),
                 Arc::clone(&sync_lock),
                 Arc::clone(&worker_stop),
                 Arc::clone(&worker_wakeup),
@@ -429,6 +594,8 @@ impl SyncController {
             gateway,
             repo,
             fs,
+            status_server,
+            vfs_manager,
             sync_lock,
             worker_stop,
             worker_wakeup,
@@ -506,6 +673,9 @@ impl SyncController {
             prefer_https,
         ) {
             Ok(acc) => {
+                if let Ok(tasks) = self.repo.list_tasks() {
+                    self.status_server.sync_tasks_snapshot(&tasks);
+                }
                 self.notify_worker();
                 ok_json(account_to_json(&acc))
             }
@@ -516,7 +686,13 @@ impl SyncController {
     /// Removes a saved NAS account and its associated sync tasks.
     pub fn delete_account_json(&self, account_id: u32) -> String {
         match DeleteNasAccountUseCase::new(self.repo.as_ref()).execute(account_id as u64) {
-            Ok(()) => ok_json(json!({ "deleted": account_id })),
+            Ok(()) => {
+                if let Ok(tasks) = self.repo.list_tasks() {
+                    self.status_server.sync_tasks_snapshot(&tasks);
+                    self.vfs_manager.sync_all_tasks(&tasks);
+                }
+                ok_json(json!({ "deleted": account_id }))
+            }
             Err(e) => err_json(e),
         }
     }
@@ -629,8 +805,12 @@ impl SyncController {
             filter_rule: payload.filter_rule.map(Into::into).unwrap_or_default(),
             selective_paths: payload.selective_paths.unwrap_or_default(),
         };
-        match CreateTaskUseCase::new(self.repo.as_ref(), self.fs.as_ref()).execute(input) {
+        match CreateTaskUseCase::new(self.repo.as_ref(), self.fs.as_ref())
+            .with_status_publisher(self.status_server.as_ref())
+            .execute(input)
+        {
             Ok(task) => {
+                self.vfs_manager.sync_task(&task);
                 self.notify_worker();
                 ok_json(task_to_json(&task))
             }
@@ -659,8 +839,12 @@ impl SyncController {
             filter_rule: payload.filter_rule.map(Into::into).unwrap_or_default(),
             selective_paths: payload.selective_paths.unwrap_or_default(),
         };
-        match UpdateTaskUseCase::new(self.repo.as_ref(), self.fs.as_ref()).execute(input) {
+        match UpdateTaskUseCase::new(self.repo.as_ref(), self.fs.as_ref())
+            .with_status_publisher(self.status_server.as_ref())
+            .execute(input)
+        {
             Ok(task) => {
+                self.vfs_manager.sync_task(&task);
                 self.notify_worker();
                 ok_json(task_to_json(&task))
             }
@@ -670,7 +854,10 @@ impl SyncController {
 
     /// Pauses a sync task.
     pub fn pause_task_json(&self, task_id: u32) -> String {
-        match MutateTaskStateUseCase::new(self.repo.as_ref()).pause(task_id as u64) {
+        match MutateTaskStateUseCase::new(self.repo.as_ref())
+            .with_status_publisher(self.status_server.as_ref())
+            .pause(task_id as u64)
+        {
             Ok(task) => ok_json(task_to_json(&task)),
             Err(e) => err_json(e),
         }
@@ -678,7 +865,10 @@ impl SyncController {
 
     /// Resumes a paused sync task.
     pub fn resume_task_json(&self, task_id: u32) -> String {
-        match MutateTaskStateUseCase::new(self.repo.as_ref()).resume(task_id as u64) {
+        match MutateTaskStateUseCase::new(self.repo.as_ref())
+            .with_status_publisher(self.status_server.as_ref())
+            .resume(task_id as u64)
+        {
             Ok(task) => {
                 self.notify_worker();
                 ok_json(task_to_json(&task))
@@ -690,17 +880,28 @@ impl SyncController {
     /// Toggles on-demand cloud sync (`open_cloud`) for a task.
     pub fn set_open_cloud_json(&self, task_id: u32, open_cloud: bool) -> String {
         match MutateTaskStateUseCase::new(self.repo.as_ref())
+            .with_status_publisher(self.status_server.as_ref())
             .set_open_cloud(task_id as u64, open_cloud)
         {
-            Ok(task) => ok_json(task_to_json(&task)),
+            Ok(task) => {
+                self.vfs_manager.sync_task(&task);
+                self.notify_worker();
+                ok_json(task_to_json(&task))
+            }
             Err(e) => err_json(e),
         }
     }
 
     /// Deletes a sync task (without deleting synced local files).
     pub fn delete_task_json(&self, task_id: u32) -> String {
-        match MutateTaskStateUseCase::new(self.repo.as_ref()).delete(task_id as u64) {
-            Ok(()) => ok_json(json!({ "deleted": task_id })),
+        match MutateTaskStateUseCase::new(self.repo.as_ref())
+            .with_status_publisher(self.status_server.as_ref())
+            .delete(task_id as u64)
+        {
+            Ok(()) => {
+                self.vfs_manager.unmount_task(task_id as u64);
+                ok_json(json!({ "deleted": task_id }))
+            }
             Err(e) => err_json(e),
         }
     }
@@ -711,26 +912,63 @@ impl SyncController {
             Ok(g) => g,
             Err(_) => return err_json("同步调度器忙，请稍后重试"),
         };
-        match RunSyncCycleUseCase::new(self.gateway.as_ref(), self.repo.as_ref(), self.fs.as_ref())
-            .execute(task_id as u64)
-        {
-            Ok(report) => ok_json(json!({
-                "taskId": report.task_id,
-                "localFilesScanned": report.local_files_scanned,
-                "remoteFilesScanned": report.remote_files_scanned,
-                "uploadedCount": report.uploaded_count,
-                "downloadedCount": report.downloaded_count,
-                "deletedLocalCount": report.deleted_local_count,
-                "deletedRemoteCount": report.deleted_remote_count,
-                "conflictCount": report.conflict_count,
-                "dirsCreated": report.dirs_created,
-                "skippedFiltered": report.skipped_filtered,
-                "errorCount": report.error_count,
-                "bytesUploaded": report.bytes_uploaded,
-                "bytesDownloaded": report.bytes_downloaded,
-                "summary": report.summary,
-            })),
-            Err(e) => err_json(e),
+        let task_opt = self.repo.get_task(task_id as u64).ok().flatten();
+        let is_cloud = task_opt
+            .as_ref()
+            .is_some_and(|t| t.mode == SyncMode::TwoWay && t.open_cloud);
+        let effective_root = task_opt
+            .as_ref()
+            .map(|t| self.vfs_manager.effective_local_root(t))
+            .unwrap_or_default();
+        let pending_deletions = if is_cloud {
+            self.vfs_manager.take_pending_cloud_deletions(task_id as u64)
+        } else {
+            Default::default()
+        };
+
+        let mut use_case = RunSyncCycleUseCase::new(
+            self.gateway.as_ref(),
+            self.repo.as_ref(),
+            self.fs.as_ref(),
+        )
+        .with_status_publisher(self.status_server.as_ref());
+        if is_cloud {
+            use_case = use_case
+                .with_local_root_override(&effective_root)
+                .with_pending_cloud_deletions(&pending_deletions);
+        }
+
+        match use_case.execute(task_id as u64) {
+            Ok(report) => {
+                if is_cloud {
+                    if let Ok(Some(refreshed)) = self.repo.get_task(task_id as u64) {
+                        self.vfs_manager.sync_task(&refreshed);
+                    }
+                }
+                ok_json(json!({
+                    "taskId": report.task_id,
+                    "localFilesScanned": report.local_files_scanned,
+                    "remoteFilesScanned": report.remote_files_scanned,
+                    "uploadedCount": report.uploaded_count,
+                    "downloadedCount": report.downloaded_count,
+                    "deletedLocalCount": report.deleted_local_count,
+                    "deletedRemoteCount": report.deleted_remote_count,
+                    "conflictCount": report.conflict_count,
+                    "dirsCreated": report.dirs_created,
+                    "skippedFiltered": report.skipped_filtered,
+                    "errorCount": report.error_count,
+                    "bytesUploaded": report.bytes_uploaded,
+                    "bytesDownloaded": report.bytes_downloaded,
+                    "summary": report.summary,
+                }))
+            }
+            Err(e) => {
+                if is_cloud {
+                    self.vfs_manager
+                        .restore_pending_cloud_deletions(task_id as u64, pending_deletions);
+                }
+                err_json(e)
+            }
         }
     }
 

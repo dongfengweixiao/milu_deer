@@ -7,6 +7,7 @@ pub struct AppPaths {
     pub config_dir: PathBuf,
     pub data_dir: PathBuf,
     pub logs_dir: PathBuf,
+    pub cloud_cache_dir: PathBuf,
     pub settings_toml: PathBuf,
     pub sqlite_db: PathBuf,
     pub fallback_master_key: PathBuf,
@@ -46,6 +47,7 @@ impl AppPaths {
 
     pub fn from_dirs(config_dir: PathBuf, data_dir: PathBuf, legacy_json_state: PathBuf) -> Self {
         let logs_dir = data_dir.join("logs");
+        let cloud_cache_dir = data_dir.join("cloud_cache");
         let settings_toml = config_dir.join("settings.toml");
         let sqlite_db = data_dir.join("milu_deer.db");
         let fallback_master_key = data_dir.join("master.key");
@@ -53,6 +55,7 @@ impl AppPaths {
             config_dir,
             data_dir,
             logs_dir,
+            cloud_cache_dir,
             settings_toml,
             sqlite_db,
             fallback_master_key,

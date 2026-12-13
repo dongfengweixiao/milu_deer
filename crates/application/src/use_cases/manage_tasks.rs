@@ -5,7 +5,7 @@ use milu_deer_domain::entities::{
     LogQueryFilter, SyncTask, TaskStatus, UPDATE_CHECK_ENABLED, validate_task_params,
 };
 use milu_deer_domain::errors::DomainError;
-use milu_deer_domain::ports::{LocalFileSystem, SyncRepository};
+use milu_deer_domain::ports::{FileStatusPublisher, LocalFileSystem, SyncRepository};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn now_ms() -> i64 {
@@ -51,11 +51,21 @@ impl<'a, R: SyncRepository> GetBootstrapUseCase<'a, R> {
 pub struct CreateTaskUseCase<'a, R: SyncRepository, F: LocalFileSystem> {
     repo: &'a R,
     fs: &'a F,
+    status_publisher: Option<&'a dyn FileStatusPublisher>,
 }
 
 impl<'a, R: SyncRepository, F: LocalFileSystem> CreateTaskUseCase<'a, R, F> {
     pub fn new(repo: &'a R, fs: &'a F) -> Self {
-        Self { repo, fs }
+        Self {
+            repo,
+            fs,
+            status_publisher: None,
+        }
+    }
+
+    pub fn with_status_publisher(mut self, publisher: &'a dyn FileStatusPublisher) -> Self {
+        self.status_publisher = Some(publisher);
+        self
     }
 
     pub fn execute(&self, input: CreateTaskInput) -> Result<SyncTask, DomainError> {
@@ -102,7 +112,11 @@ impl<'a, R: SyncRepository, F: LocalFileSystem> CreateTaskUseCase<'a, R, F> {
             updated_at: ts,
         };
 
-        self.repo.save_task(task)
+        let saved = self.repo.save_task(task)?;
+        if let Some(publisher) = self.status_publisher {
+            publisher.upsert_task(&saved);
+        }
+        Ok(saved)
     }
 }
 
@@ -110,11 +124,21 @@ impl<'a, R: SyncRepository, F: LocalFileSystem> CreateTaskUseCase<'a, R, F> {
 pub struct UpdateTaskUseCase<'a, R: SyncRepository, F: LocalFileSystem> {
     repo: &'a R,
     fs: &'a F,
+    status_publisher: Option<&'a dyn FileStatusPublisher>,
 }
 
 impl<'a, R: SyncRepository, F: LocalFileSystem> UpdateTaskUseCase<'a, R, F> {
     pub fn new(repo: &'a R, fs: &'a F) -> Self {
-        Self { repo, fs }
+        Self {
+            repo,
+            fs,
+            status_publisher: None,
+        }
+    }
+
+    pub fn with_status_publisher(mut self, publisher: &'a dyn FileStatusPublisher) -> Self {
+        self.status_publisher = Some(publisher);
+        self
     }
 
     pub fn execute(&self, input: UpdateTaskInput) -> Result<SyncTask, DomainError> {
@@ -154,18 +178,31 @@ impl<'a, R: SyncRepository, F: LocalFileSystem> UpdateTaskUseCase<'a, R, F> {
         }
         task.updated_at = now_ms();
 
-        self.repo.save_task(task)
+        let saved = self.repo.save_task(task)?;
+        if let Some(publisher) = self.status_publisher {
+            publisher.upsert_task(&saved);
+        }
+        Ok(saved)
     }
 }
 
 /// Pauses, resumes, toggles on-demand sync, or deletes a task.
 pub struct MutateTaskStateUseCase<'a, R: SyncRepository> {
     repo: &'a R,
+    status_publisher: Option<&'a dyn FileStatusPublisher>,
 }
 
 impl<'a, R: SyncRepository> MutateTaskStateUseCase<'a, R> {
     pub fn new(repo: &'a R) -> Self {
-        Self { repo }
+        Self {
+            repo,
+            status_publisher: None,
+        }
+    }
+
+    pub fn with_status_publisher(mut self, publisher: &'a dyn FileStatusPublisher) -> Self {
+        self.status_publisher = Some(publisher);
+        self
     }
 
     pub fn pause(&self, task_id: u64) -> Result<SyncTask, DomainError> {
@@ -177,7 +214,11 @@ impl<'a, R: SyncRepository> MutateTaskStateUseCase<'a, R> {
         task.upload_speed_bps = 0;
         task.download_speed_bps = 0;
         task.updated_at = now_ms();
-        self.repo.save_task(task)
+        let saved = self.repo.save_task(task)?;
+        if let Some(publisher) = self.status_publisher {
+            publisher.upsert_task(&saved);
+        }
+        Ok(saved)
     }
 
     pub fn resume(&self, task_id: u64) -> Result<SyncTask, DomainError> {
@@ -188,7 +229,11 @@ impl<'a, R: SyncRepository> MutateTaskStateUseCase<'a, R> {
         task.status = TaskStatus::Idle;
         task.last_error = None;
         task.updated_at = now_ms();
-        self.repo.save_task(task)
+        let saved = self.repo.save_task(task)?;
+        if let Some(publisher) = self.status_publisher {
+            publisher.upsert_task(&saved);
+        }
+        Ok(saved)
     }
 
     pub fn set_open_cloud(&self, task_id: u64, open_cloud: bool) -> Result<SyncTask, DomainError> {
@@ -198,10 +243,18 @@ impl<'a, R: SyncRepository> MutateTaskStateUseCase<'a, R> {
             .ok_or_else(|| DomainError::NotFound(format!("未找到任务：{task_id}")))?;
         task.open_cloud = open_cloud;
         task.updated_at = now_ms();
-        self.repo.save_task(task)
+        let saved = self.repo.save_task(task)?;
+        if let Some(publisher) = self.status_publisher {
+            publisher.upsert_task(&saved);
+        }
+        Ok(saved)
     }
 
     pub fn delete(&self, task_id: u64) -> Result<(), DomainError> {
-        self.repo.delete_task(task_id)
+        self.repo.delete_task(task_id)?;
+        if let Some(publisher) = self.status_publisher {
+            publisher.remove_task(task_id);
+        }
+        Ok(())
     }
 }

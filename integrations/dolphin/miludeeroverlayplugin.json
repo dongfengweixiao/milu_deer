@@ -1,0 +1,10 @@
+{
+    "KPlugin": {
+        "Description": "Displays Milu Deer two-way sync status overlays in Dolphin",
+        "Description[zh_CN]": "在 Dolphin 中显示 Milu Deer 双向同步状态角标",
+        "License": "GPL-3.0-only",
+        "Name": "Milu Deer Sync Overlay",
+        "Name[zh_CN]": "Milu Deer 同步状态角标",
+        "Version": "0.1.0"
+    }
+}

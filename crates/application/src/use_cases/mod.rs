@@ -1,6 +1,7 @@
 mod connect_nas;
 mod get_counter;
 mod increment_counter;
+mod manage_cloud_file;
 mod manage_logs;
 mod manage_settings;
 mod manage_tasks;
@@ -13,6 +14,7 @@ pub use connect_nas::{
 };
 pub use get_counter::GetCounterUseCase;
 pub use increment_counter::IncrementCounterUseCase;
+pub use manage_cloud_file::{CloudActionResult, ManageCloudFileUseCase};
 pub use manage_logs::ManageLogsUseCase;
 pub use manage_settings::ManageSettingsUseCase;
 pub use manage_tasks::{

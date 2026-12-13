@@ -1,6 +1,6 @@
 use milu_deer_domain::entities::{
-    AppSettings, ConnectionType, FilterRule, LogQueryFilter, LogStatus, NasAccount, SyncActionCode,
-    SyncLogEntry, SyncMode, SyncTask, SyncedEntryState, TaskStatus,
+    AppSettings, CloudState, ConnectionType, FilterRule, LogQueryFilter, LogStatus, NasAccount,
+    SyncActionCode, SyncLogEntry, SyncMode, SyncTask, SyncedEntryState, TaskStatus,
 };
 use milu_deer_domain::ports::SyncRepository;
 use milu_deer_infrastructure::crypto::{InMemoryMasterKeyStore, MasterKeyStore};
@@ -76,6 +76,7 @@ fn sample_task(id: u64, nas_acc_id: u64) -> SyncTask {
                 local_blake3: "deadbeef".into(),
                 remote_size: 128,
                 remote_mtime: 1_700_000_100,
+                cloud_state: CloudState::Pinned,
             },
             SyncedEntryState {
                 rel_path: "notes".into(),
@@ -85,6 +86,7 @@ fn sample_task(id: u64, nas_acc_id: u64) -> SyncTask {
                 local_blake3: String::new(),
                 remote_size: 0,
                 remote_mtime: 1_700_000_050,
+                cloud_state: CloudState::Hydrated,
             },
         ],
         total_items: 2,
