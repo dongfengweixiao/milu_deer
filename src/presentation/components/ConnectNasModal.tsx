@@ -2,6 +2,7 @@ import { cleanup, Image, Scroll, signal, Text, untracked, View } from "nsh";
 import { Input } from "nsh/base";
 import type { DiscoveredDeviceDto } from "../../adapters/syncGateway";
 import { ASSETS } from "../assets";
+import { t } from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
 import { getPalette } from "../theme";
 
@@ -174,16 +175,12 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
     probing.set(false);
 
     if (!probe || !probe.reachable) {
-      connectError.set(
-        probe?.message || "找不到设备，请检查输入正确或设备已开机",
-      );
+      connectError.set(t("connect.deviceNotFound"));
       return;
     }
 
     if (!probe.syncAppInstalled) {
-      connectError.set(
-        probe.message || "NAS端未安装飞牛同步应用，请先前往应用中心进行安装",
-      );
+      connectError.set(t("connect.syncAppMissing"));
       return;
     }
 
@@ -247,9 +244,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
       effectiveHttps,
     );
     if (!ok) {
-      loginError.set(
-        store.toast()?.text || "登录失败，请检查账号密码或网络连接",
-      );
+      loginError.set(store.toast()?.text || t("connect.loginFailed"));
     }
   };
 
@@ -301,7 +296,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                 color: p().textPrimary,
               }}
             >
-              连接 NAS 设备
+              {t("connect.title")}
             </Text>
             <View
               testID="close-connect-modal"
@@ -338,7 +333,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                 <Input
                   testID="input-nas-address"
                   value={address()}
-                  placeholder="请输入IP 地址、域名或 FN ID"
+                  placeholder={t("connect.addressPlaceholder")}
                   onChange={(e) => handleAddressChange(e.value)}
                   style={{ fontSize: 13, color: p().textPrimary }}
                 />
@@ -375,9 +370,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                   onPress={() => preferHttps.set(!preferHttps())}
                 >
                   <Text style={{ fontSize: 12, color: p().textMuted }}>
-                    {preferHttps()
-                      ? "HTTPS 安全访问 ： 已开启"
-                      : "HTTPS 安全访问 ： 已关闭"}
+                    {preferHttps() ? t("connect.httpsOn") : t("connect.httpsOff")}
                   </Text>
                 </View>
                 <View
@@ -409,7 +402,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                       color: p().primary,
                     }}
                   >
-                    填入测试地址
+                    {t("connect.fillTestAddress")}
                   </Text>
                 </View>
               ) : null}
@@ -435,16 +428,16 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                     color: p().textPrimary,
                   }}
                 >
-                  连接方式示例：
+                  {t("connect.linkTipsTitle")}
                 </Text>
                 <Text style={{ fontSize: 11, color: p().textSecondary }}>
-                  IP: 192.168.9.214:5667（如果 HTTPS 端口已更改，请在此处更新）
+                  {t("connect.linkTipsIp")}
                 </Text>
                 <Text style={{ fontSize: 11, color: p().textSecondary }}>
-                  域名: https://test.example.com:5667（请包含 HTTPS 端口）
+                  {t("connect.linkTipsDomain")}
                 </Text>
                 <Text style={{ fontSize: 11, color: p().textSecondary }}>
-                  FN ID: 直接输入 ID
+                  {t("connect.linkTipsFnId")}
                 </Text>
               </View>
             ) : null}
@@ -489,7 +482,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                     color: p().primary,
                   }}
                 >
-                  发现局域网内设备
+                  {t("connect.discoverLan")}
                 </Text>
               </View>
 
@@ -515,7 +508,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                     color: canProceedConnect() ? "#FFFFFF" : p().textMuted,
                   }}
                 >
-                  {probing() ? "连接中..." : "连接 NAS 设备"}
+                  {probing() ? t("connect.connecting") : t("connect.connectBtn")}
                 </Text>
               </View>
             </View>
@@ -558,7 +551,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                 color: p().textPrimary,
               }}
             >
-              发现局域网内设备
+              {t("connect.discoverTitle")}
             </Text>
             <View
               testID="close-discover-modal"
@@ -596,8 +589,10 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                 }}
               >
                 {store.discoveredDevices().length === 0
-                  ? "正在查找"
-                  : `已发现 ${store.discoveredDevices().length} 台设备`}
+                  ? t("connect.discoverScanning")
+                  : t("connect.discoverFound", {
+                      count: String(store.discoveredDevices().length),
+                    })}
               </Text>
               {scanning() ? (
                 <Text style={{ fontSize: 14, color: p().primary }}>
@@ -612,7 +607,9 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                 onPress={triggerLanDiscovery}
                 style={{ paddingVertical: 2, paddingHorizontal: 6 }}
               >
-                <Text style={{ fontSize: 12, color: p().primary }}>重新查找</Text>
+                <Text style={{ fontSize: 12, color: p().primary }}>
+                  {t("connect.discoverRescan")}
+                </Text>
               </View>
             ) : null}
           </View>
@@ -643,7 +640,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                   textAlign: "center",
                 }}
               >
-                请检查设备服务是否已启用
+                {t("connect.discoverEmptyHint")}
               </Text>
             </View>
           ) : (
@@ -725,7 +722,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                           color: p().primary,
                         }}
                       >
-                        连接 NAS 设备
+                        {t("connect.connectBtn")}
                       </Text>
                     </View>
                   </View>
@@ -756,7 +753,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                   color: p().primary,
                 }}
               >
-                找不到新设备？使用 IP 连接
+                {t("connect.discoverUseIp")}
               </Text>
             </View>
           </View>
@@ -813,7 +810,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                 color: p().textPrimary,
               }}
             >
-              {isReloginMode ? "重新登录授权" : "登录授权"}
+              {isReloginMode ? t("connect.reloginTitle") : t("connect.loginTitle")}
             </Text>
             <View
               testID="close-login-modal"
@@ -886,7 +883,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                       numberOfLines: 1,
                     }}
                   >
-                    {`${resolvedEndpoint()} · ${resolvedUseHttps() ? "HTTPS 安全访问" : "HTTP 局域网访问"}${resolvedEdition() ? ` · ${resolvedEdition()}` : ""}`}
+                    {`${resolvedEndpoint()} · ${resolvedUseHttps() ? t("connect.httpsAccess") : t("connect.httpLanAccess")}${resolvedEdition() ? ` · ${resolvedEdition()}` : ""}`}
                   </Text>
                 </View>
               </View>
@@ -897,7 +894,9 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                   onPress={returnToConnectModal}
                   style={{ paddingHorizontal: 6, paddingVertical: 4 }}
                 >
-                  <Text style={{ fontSize: 12, color: p().primary }}>切换</Text>
+                  <Text style={{ fontSize: 12, color: p().primary }}>
+                    {t("connect.changeServer")}
+                  </Text>
                 </View>
               )}
             </View>
@@ -916,7 +915,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                 }}
               >
                 <Text style={{ fontSize: 12, color: p().textSecondary }}>
-                  账号授权已失效，为避免数据混乱，仅支持使用原账号输入新密码重新授权。
+                  {t("connect.reloginLockNotice")}
                 </Text>
               </View>
             ) : null}
@@ -937,14 +936,14 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                     color: p().textSecondary,
                   }}
                 >
-                  账号
+                  {t("connect.usernameLabel")}
                 </Text>
                 {isReloginMode ? (
                   <Text
                     testID="relogin-username-locked-badge"
                     style={{ fontSize: 11, color: p().textMuted }}
                   >
-                    已锁定，不可修改
+                    {t("connect.usernameLocked")}
                   </Text>
                 ) : null}
               </View>
@@ -965,7 +964,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                   value={username()}
                   readonly={isReloginMode}
                   disabled={isReloginMode}
-                  placeholder="请输入账号"
+                  placeholder={t("connect.usernamePlaceholder")}
                   onChange={(e) => {
                     if (isReloginMode) return;
                     username.set(e.value);
@@ -988,7 +987,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                   color: p().textSecondary,
                 }}
               >
-                密码
+                {t("connect.passwordLabel")}
               </Text>
               <View
                 style={{
@@ -1009,7 +1008,11 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                     value={password()}
                     masked={!showPassword()}
                     autoFocus={isReloginMode}
-                    placeholder={isReloginMode ? "请输入新密码" : "请输入密码"}
+                    placeholder={
+                      isReloginMode
+                        ? t("connect.newPasswordPlaceholder")
+                        : t("connect.passwordPlaceholder")
+                    }
                     onChange={(e) => {
                       password.set(e.value);
                       loginError.set(null);
@@ -1030,7 +1033,9 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                   }}
                 >
                   <Text style={{ fontSize: 11, color: p().textSecondary }}>
-                    {showPassword() ? "隐藏" : "显示"}
+                    {showPassword()
+                      ? t("connect.hidePassword")
+                      : t("connect.showPassword")}
                   </Text>
                 </View>
               </View>
@@ -1070,7 +1075,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                   </Text>
                 </View>
                 <Text style={{ fontSize: 12, color: p().textSecondary }}>
-                  记住密码
+                  {t("connect.rememberPassword")}
                 </Text>
               </View>
 
@@ -1086,7 +1091,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                       color: p().primary,
                     }}
                   >
-                    填入测试账号
+                    {t("connect.fillTestAccount")}
                   </Text>
                 </View>
               ) : null}
@@ -1132,10 +1137,10 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
                 }}
               >
                 {store.busy()
-                  ? "正在登录授权..."
+                  ? t("connect.loggingIn")
                   : isReloginMode
-                    ? "重新登录并授权"
-                    : "登录并授权"}
+                    ? t("connect.submitRelogin")
+                    : t("connect.submitLogin")}
               </Text>
             </View>
           </View>

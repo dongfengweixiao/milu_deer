@@ -1,6 +1,7 @@
 import { Image, Text, View, type ImageAsset } from "nsh";
 import type { NavTab } from "../../adapters/syncGateway";
 import { ASSETS } from "../assets";
+import { t } from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
 import { getPalette } from "../theme";
 
@@ -10,7 +11,7 @@ export interface AppSidebarProps {
 
 interface NavItemSpec {
   key: NavTab;
-  title: string;
+  getTitle: () => string;
   iconActive: ImageAsset;
   iconInactive: ImageAsset;
 }
@@ -18,19 +19,19 @@ interface NavItemSpec {
 const NAV_ITEMS: readonly NavItemSpec[] = [
   {
     key: "task",
-    title: "同步任务",
+    getTitle: () => t("nav.tasks"),
     iconActive: ASSETS.nav.taskWhite,
     iconInactive: ASSETS.nav.taskBlue,
   },
   {
     key: "log",
-    title: "同步日志",
+    getTitle: () => t("nav.logs"),
     iconActive: ASSETS.nav.logWhite,
     iconInactive: ASSETS.nav.logBlue,
   },
   {
     key: "setting",
-    title: "设置",
+    getTitle: () => t("nav.settings"),
     iconActive: ASSETS.nav.settingWhite,
     iconInactive: ASSETS.nav.settingBlue,
   },
@@ -69,6 +70,7 @@ export function AppSidebar(props: AppSidebarProps) {
             style={{ width: 24, height: 24, borderRadius: 6 }}
           />
           <Text
+            testID="sidebar-brand-title"
             style={{
               flex: 1,
               color: p().textPrimary,
@@ -77,7 +79,7 @@ export function AppSidebar(props: AppSidebarProps) {
               numberOfLines: 1,
             }}
           >
-            Milu Deer
+            {t("app.name")}
           </Text>
         </View>
 
@@ -110,7 +112,7 @@ export function AppSidebar(props: AppSidebarProps) {
                     color: isActive() ? "#FFFFFF" : p().textPrimary,
                   }}
                 >
-                  {item.title}
+                  {item.getTitle()}
                 </Text>
               </View>
             );
@@ -147,7 +149,7 @@ export function AppSidebar(props: AppSidebarProps) {
               color: p().textPrimary,
             }}
           >
-            创建同步任务
+            {t("nav.createTask")}
           </Text>
         </View>
       </View>

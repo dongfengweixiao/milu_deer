@@ -1,4 +1,4 @@
-import { cleanup, mount, signal, type Bounds, type Point } from "nsh";
+import { cleanup, effect, mount, signal, type Bounds, type Point } from "nsh";
 import {
   Application,
   displays,
@@ -10,6 +10,7 @@ import {
 import { createNativeSyncGateway } from "./src/adapters/syncGateway";
 import { ASSETS } from "./src/presentation/assets";
 import { TrayPopupWindow } from "./src/presentation/components/TrayPopupWindow";
+import { applyLanguagePreference, t } from "./src/presentation/i18n";
 import { HomePage } from "./src/presentation/pages/HomePage";
 import { createSyncStore } from "./src/presentation/state/createSyncStore";
 import { computeTrayPopupPosition } from "./src/presentation/state/trayPlacement";
@@ -27,6 +28,10 @@ function MiluDeerApp() {
   const trayPopupPosition = signal<Point | "center">("center");
   let mainWindowRef: WindowRef | null = null;
   let lastPopupBlurAt = 0;
+
+  effect(() => {
+    applyLanguagePreference(store.settings().language);
+  });
 
   const openMainWindow = () => {
     trayPopupOpen.set(false);
@@ -77,24 +82,26 @@ function MiluDeerApp() {
     Application.setQuitMode("explicit");
     const stopReopen = Application.on("reopen", openMainWindow);
 
-    Tray.set({
-      icon: ASSETS.app.trayIcon,
-      tooltip: "Milu Deer",
-      onClick: (event) => toggleTrayPopup(event.bounds),
-      menu: [
-        {
-          label: "打开应用",
-          onSelect: openMainWindow,
-        },
-        {
-          label: "设置",
-          onSelect: openSettingsPage,
-        },
-        {
-          label: "退出",
-          onSelect: quitApp,
-        },
-      ],
+    effect(() => {
+      Tray.set({
+        icon: ASSETS.app.trayIcon,
+        tooltip: t("app.name"),
+        onClick: (event) => toggleTrayPopup(event.bounds),
+        menu: [
+          {
+            label: t("tray.openApp"),
+            onSelect: openMainWindow,
+          },
+          {
+            label: t("tray.settings"),
+            onSelect: openSettingsPage,
+          },
+          {
+            label: t("tray.quit"),
+            onSelect: quitApp,
+          },
+        ],
+      });
     });
 
     cleanup(() => {
@@ -107,7 +114,7 @@ function MiluDeerApp() {
     <>
       <Window
         id="main"
-        title="Milu Deer"
+        title={t("app.name")}
         defaultSize={{ width: 960, height: 660 }}
         closeOnPress={false}
         onClosePress={hideMainWindow}
@@ -121,7 +128,7 @@ function MiluDeerApp() {
       <Window
         id="tray-popup"
         kind="popup"
-        title="Milu Deer"
+        title={t("app.name")}
         open={trayPopupOpen()}
         defaultSize={TRAY_POPUP_SIZE}
         defaultPosition={trayPopupPosition()}

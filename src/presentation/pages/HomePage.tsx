@@ -1,9 +1,10 @@
-import { Text, View } from "nsh";
+import { effect, Text, View } from "nsh";
 import { createNativeSyncGateway } from "../../adapters/syncGateway";
 import { AppSidebar } from "../components/AppSidebar";
 import { ConnectNasModal } from "../components/ConnectNasModal";
 import { MiniBarDrawer } from "../components/MiniBarDrawer";
 import { TaskWizardModal } from "../components/TaskWizardModal";
+import { applyLanguagePreference } from "../i18n";
 import { createSyncStore, type SyncStore } from "../state/createSyncStore";
 import { getPalette } from "../theme";
 import { LogsPage } from "./LogsPage";
@@ -20,6 +21,10 @@ export interface HomePageProps {
 export function HomePage(props: HomePageProps = {}) {
   const store = props.store ?? createSyncStore(createNativeSyncGateway());
   const p = () => getPalette(store.darkMode());
+
+  effect(() => {
+    applyLanguagePreference(store.settings().language);
+  });
 
   return (
     <View

@@ -1,24 +1,30 @@
 import { Image, Scroll, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { ASSETS, getFileIcon } from "../assets";
+import { t } from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
-import { formatBytes, formatTimestamp, getPalette } from "../theme";
+import {
+  formatBytes,
+  formatLogActionLabel,
+  formatTimestamp,
+  getPalette,
+} from "../theme";
 
 export interface LogsPageProps {
   store: SyncStore;
 }
 
 const STATUS_OPTS = [
-  { val: null as number | null, label: "全部状态" },
-  { val: 1 as number | null, label: "成功" },
-  { val: 0 as number | null, label: "失败" },
+  { val: null as number | null, getLabel: () => t("logs.statusAll") },
+  { val: 1 as number | null, getLabel: () => t("logs.statusSuccess") },
+  { val: 0 as number | null, getLabel: () => t("logs.statusFailed") },
 ];
 
 const DAY_OPTS = [
-  { days: null as number | null, label: "全部" },
-  { days: 7 as number | null, label: "最近7天" },
-  { days: 15 as number | null, label: "最近15天" },
-  { days: 30 as number | null, label: "最近30天" },
+  { days: null as number | null, getLabel: () => t("logs.daysAll") },
+  { days: 7 as number | null, getLabel: () => t("logs.days7") },
+  { days: 15 as number | null, getLabel: () => t("logs.days15") },
+  { days: 30 as number | null, getLabel: () => t("logs.days30") },
 ];
 
 export function LogsPage(props: LogsPageProps) {
@@ -58,10 +64,10 @@ export function LogsPage(props: LogsPageProps) {
               color: p().textPrimary,
             }}
           >
-            同步日志
+            {t("logs.title")}
           </Text>
           <Text style={{ fontSize: 12, color: p().textMuted }}>
-            {`共 ${store.logs().length} 条记录`}
+            {t("logs.totalCount", { count: String(store.logs().length) })}
           </Text>
         </View>
 
@@ -85,7 +91,7 @@ export function LogsPage(props: LogsPageProps) {
                 color: p().textPrimary,
               }}
             >
-              导出日志文件
+              {t("logs.exportBtn")}
             </Text>
           </View>
 
@@ -107,7 +113,7 @@ export function LogsPage(props: LogsPageProps) {
                 <Text
                   style={{ fontSize: 12, fontWeight: "600", color: "#FFFFFF" }}
                 >
-                  确定清除
+                  {t("logs.confirmClearBtn")}
                 </Text>
               </View>
               <View
@@ -120,7 +126,7 @@ export function LogsPage(props: LogsPageProps) {
                 }}
               >
                 <Text style={{ fontSize: 12, color: p().textSecondary }}>
-                  取消
+                  {t("common.cancel")}
                 </Text>
               </View>
             </View>
@@ -138,7 +144,7 @@ export function LogsPage(props: LogsPageProps) {
               <Text
                 style={{ fontSize: 12, fontWeight: "600", color: p().danger }}
               >
-                清空所有日志
+                {t("logs.clearBtn")}
               </Text>
             </View>
           )}
@@ -161,7 +167,7 @@ export function LogsPage(props: LogsPageProps) {
             <Input
               testID="input-search-logs"
               value={searchQuery()}
-              placeholder="搜索文件名称或路径"
+              placeholder={t("logs.searchPlaceholder")}
               onChange={(e) => {
                 searchQuery.set(e.value);
                 runQuery();
@@ -191,7 +197,7 @@ export function LogsPage(props: LogsPageProps) {
                     filterStatus() === opt.val ? p().primary : p().textSecondary,
                 }}
               >
-                {opt.label}
+                {opt.getLabel()}
               </Text>
             </View>
           ))}
@@ -207,7 +213,9 @@ export function LogsPage(props: LogsPageProps) {
           }}
         >
           <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-            <Text style={{ fontSize: 11, color: p().textMuted }}>时间范围:</Text>
+            <Text style={{ fontSize: 11, color: p().textMuted }}>
+              {t("logs.timeRangeLabel")}
+            </Text>
             {DAY_OPTS.map((d) => (
               <View
                 onPress={() => {
@@ -230,7 +238,7 @@ export function LogsPage(props: LogsPageProps) {
                       filterDays() === d.days ? p().primary : p().textSecondary,
                   }}
                 >
-                  {d.label}
+                  {d.getLabel()}
                 </Text>
               </View>
             ))}
@@ -257,13 +265,13 @@ export function LogsPage(props: LogsPageProps) {
                     filterTaskId() === null ? p().primary : p().textSecondary,
                 }}
               >
-                全部任务
+                {t("logs.allTasks")}
               </Text>
             </View>
-            {store.tasks().map((t) => (
+            {store.tasks().map((task) => (
               <View
                 onPress={() => {
-                  filterTaskId.set(t.id);
+                  filterTaskId.set(task.id);
                   runQuery();
                 }}
                 style={{
@@ -271,17 +279,21 @@ export function LogsPage(props: LogsPageProps) {
                   paddingVertical: 4,
                   borderRadius: 6,
                   backgroundColor:
-                    filterTaskId() === t.id ? p().primarySoft : p().surfaceAlt,
+                    filterTaskId() === task.id
+                      ? p().primarySoft
+                      : p().surfaceAlt,
                 }}
               >
                 <Text
                   style={{
                     fontSize: 11,
                     color:
-                      filterTaskId() === t.id ? p().primary : p().textSecondary,
+                      filterTaskId() === task.id
+                        ? p().primary
+                        : p().textSecondary,
                   }}
                 >
-                  {t.name}
+                  {task.name}
                 </Text>
               </View>
             ))}
@@ -319,7 +331,7 @@ export function LogsPage(props: LogsPageProps) {
               color: p().textMuted,
             }}
           >
-            文件名称
+            {t("logs.colFileName")}
           </Text>
           <Text
             style={{
@@ -329,7 +341,7 @@ export function LogsPage(props: LogsPageProps) {
               color: p().textMuted,
             }}
           >
-            任务
+            {t("logs.colTask")}
           </Text>
           <Text
             style={{
@@ -339,7 +351,7 @@ export function LogsPage(props: LogsPageProps) {
               color: p().textMuted,
             }}
           >
-            事件
+            {t("logs.colEvent")}
           </Text>
           <Text
             style={{
@@ -349,7 +361,7 @@ export function LogsPage(props: LogsPageProps) {
               color: p().textMuted,
             }}
           >
-            状态
+            {t("logs.colStatus")}
           </Text>
           <Text
             style={{
@@ -359,7 +371,7 @@ export function LogsPage(props: LogsPageProps) {
               color: p().textMuted,
             }}
           >
-            时间
+            {t("logs.colTime")}
           </Text>
         </View>
 
@@ -379,7 +391,9 @@ export function LogsPage(props: LogsPageProps) {
                 style={{ width: 120, height: 100 }}
               />
               <Text style={{ fontSize: 13, color: p().textMuted }}>
-                {searchQuery().trim() ? "没有匹配的日志记录" : "暂无日志"}
+                {searchQuery().trim()
+                  ? t("logs.emptySearch")
+                  : t("logs.emptyAll")}
               </Text>
             </View>
           ) : (
@@ -425,7 +439,7 @@ export function LogsPage(props: LogsPageProps) {
                           numberOfLines: 1,
                         }}
                       >
-                        {row.isDir ? "目录" : formatBytes(row.fileSize)}
+                        {row.isDir ? t("common.folder") : formatBytes(row.fileSize)}
                       </Text>
                     </View>
                   </View>
@@ -444,7 +458,7 @@ export function LogsPage(props: LogsPageProps) {
                   <Text
                     style={{ flex: 0.9, fontSize: 12, color: p().textPrimary }}
                   >
-                    {row.actionLabel}
+                    {formatLogActionLabel(row.actionCode, row.actionLabel)}
                   </Text>
 
                   <View style={{ flex: 0.8 }}>
@@ -455,7 +469,7 @@ export function LogsPage(props: LogsPageProps) {
                         color: row.status === 1 ? p().success : p().danger,
                       }}
                     >
-                      {row.status === 1 ? "成功" : "失败"}
+                      {row.status === 1 ? t("common.success") : t("common.failed")}
                     </Text>
                   </View>
 

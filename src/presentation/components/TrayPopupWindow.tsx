@@ -1,6 +1,7 @@
 import { Image, openUrl, Scroll, Text, View } from "nsh";
 import type { SyncLogEntryDto, SyncTaskDto } from "../../adapters/syncGateway";
 import { ASSETS, getFileIcon } from "../assets";
+import { t, type SupportedLocale } from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
 import {
   formatBytes,
@@ -50,40 +51,65 @@ function formatTrayActionStatus(item: SyncLogEntryDto): {
 } {
   if (item.status === 0) {
     return {
-      label: item.failedText ? `失败 · ${item.failedText}` : "失败",
+      label: item.failedText
+        ? t("tray.action.failedWithReason", { reason: item.failedText })
+        : t("tray.action.failed"),
       isError: true,
     };
   }
   switch (item.actionCode) {
     case 1:
-      return { label: "已上传", isError: false };
+      return { label: t("tray.action.uploaded"), isError: false };
     case 2:
-      return { label: "已下载", isError: false };
+      return { label: t("tray.action.downloaded"), isError: false };
     case 3:
-      return { label: "已删除", isError: false };
+      return { label: t("tray.action.deleted"), isError: false };
     case 4:
-      return { label: "已重命名", isError: false };
+      return { label: t("tray.action.renamed"), isError: false };
     case 5:
-      return { label: "冲突副本", isError: false };
+      return { label: t("tray.action.conflict"), isError: false };
     case 6:
-      return { label: "已创建目录", isError: false };
+      return { label: t("tray.action.dirCreated"), isError: false };
     case 7:
-      return { label: "已移动", isError: false };
+      return { label: t("tray.action.moved"), isError: false };
     default:
-      return { label: item.actionLabel || "已完成", isError: false };
+      return {
+        label: item.actionLabel || t("tray.action.completed"),
+        isError: false,
+      };
   }
 }
 
-export function formatRelativeTime(createdAtMs: number | null, nowMs = Date.now()): string {
-  if (!createdAtMs) return "刚刚";
+export function formatRelativeTime(
+  createdAtMs: number | null,
+  nowMs = Date.now(),
+  targetLocale?: SupportedLocale,
+): string {
+  const locOpt = targetLocale ? { locale: targetLocale } : undefined;
+  if (!createdAtMs) return t("time.justNow", locOpt);
   const diffSec = Math.max(0, Math.floor((nowMs - createdAtMs) / 1000));
-  if (diffSec < 60) return "刚刚";
+  if (diffSec < 60) return t("time.justNow", locOpt);
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}分钟前`;
+  if (diffMin < 60) {
+    return t("time.minutesAgo", {
+      count: String(diffMin),
+      ...(targetLocale ? { locale: targetLocale } : {}),
+    });
+  }
   const diffHour = Math.floor(diffMin / 60);
-  if (diffHour < 24) return `${diffHour}小时前`;
+  if (diffHour < 24) {
+    return t("time.hoursAgo", {
+      count: String(diffHour),
+      ...(targetLocale ? { locale: targetLocale } : {}),
+    });
+  }
   const diffDay = Math.floor(diffHour / 24);
-  if (diffDay < 7) return `${diffDay}天前`;
+  if (diffDay < 7) {
+    return t("time.daysAgo", {
+      count: String(diffDay),
+      ...(targetLocale ? { locale: targetLocale } : {}),
+    });
+  }
   const d = new Date(createdAtMs);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -106,7 +132,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
     switch (status) {
       case "noTask":
         return {
-          title: "暂无同步任务",
+          title: t("tray.status.noTask"),
           titleColor: p().textMuted,
           kind: "cloud" as const,
           badgeBg: "transparent",
@@ -114,7 +140,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
         };
       case "completed":
         return {
-          title: "同步完成",
+          title: t("tray.status.completed"),
           titleColor: p().textPrimary,
           kind: "completed" as const,
           badgeBg: "#4BA84F",
@@ -122,7 +148,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
         };
       case "syncing":
         return {
-          title: "正在同步",
+          title: t("tray.status.syncing"),
           titleColor: p().textPrimary,
           kind: "circle" as const,
           badgeBg: p().primary,
@@ -130,7 +156,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
         };
       case "paused":
         return {
-          title: "已暂停",
+          title: t("tray.status.paused"),
           titleColor: p().textPrimary,
           kind: "circle" as const,
           badgeBg: p().textMuted,
@@ -138,7 +164,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
         };
       case "connecting":
         return {
-          title: "连接中...",
+          title: t("tray.status.connecting"),
           titleColor: p().textPrimary,
           kind: "circle" as const,
           badgeBg: p().primary,
@@ -146,7 +172,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
         };
       case "accountError":
         return {
-          title: "账号异常",
+          title: t("tray.status.accountError"),
           titleColor: p().textPrimary,
           kind: "circle" as const,
           badgeBg: p().danger,
@@ -154,7 +180,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
         };
       case "permissionError":
         return {
-          title: "权限异常",
+          title: t("tray.status.permissionError"),
           titleColor: p().textPrimary,
           kind: "circle" as const,
           badgeBg: p().danger,
@@ -162,7 +188,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
         };
       case "statusError":
         return {
-          title: "状态异常",
+          title: t("tray.status.statusError"),
           titleColor: p().textPrimary,
           kind: "circle" as const,
           badgeBg: p().danger,
@@ -170,7 +196,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
         };
       case "failed":
         return {
-          title: "同步失败",
+          title: t("tray.status.failed"),
           titleColor: p().textPrimary,
           kind: "circle" as const,
           badgeBg: p().danger,
@@ -182,7 +208,10 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
   const handleUpgradeFn = () => {
     onClosePopup?.();
     void openUrl(FN_CONNECT_UPGRADE_URL).catch(() => {
-      store.showToast("info", `请在浏览器打开：${FN_CONNECT_UPGRADE_URL}`);
+      store.showToast(
+        "info",
+        t("common.openInBrowser", { url: FN_CONNECT_UPGRADE_URL }),
+      );
     });
   };
 
@@ -325,7 +354,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
                 color: p().textSecondary,
               }}
             >
-              暂停
+              {t("tray.pause")}
             </Text>
           </View>
         ) : globalStatus() === "paused" ? (
@@ -345,7 +374,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
                 color: p().primary,
               }}
             >
-              继续
+              {t("tray.resume")}
             </Text>
           </View>
         ) : null}
@@ -384,7 +413,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
                 color: p().textMuted,
               }}
             >
-              暂无同步任务
+              {t("tray.status.noTask")}
             </Text>
           </View>
         ) : store.logs().length > 0 ? (
@@ -546,7 +575,9 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
             onPress={onOpenSettings}
             style={{ paddingVertical: 4 }}
           >
-            <Text style={{ fontSize: 13, color: p().textSecondary }}>设置</Text>
+            <Text style={{ fontSize: 13, color: p().textSecondary }}>
+              {t("tray.settings")}
+            </Text>
           </View>
           <View
             style={{
@@ -561,7 +592,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
             style={{ paddingVertical: 4 }}
           >
             <Text style={{ fontSize: 13, color: p().textSecondary }}>
-              打开应用
+              {t("tray.openApp")}
             </Text>
           </View>
           <View
@@ -577,7 +608,7 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
             style={{ paddingVertical: 4 }}
           >
             <Text style={{ fontSize: 13, color: p().textSecondary }}>
-              升级FN权益
+              {t("tray.upgradeFn")}
             </Text>
           </View>
         </View>
@@ -587,7 +618,9 @@ export function TrayPopupWindow(props: TrayPopupWindowProps) {
           onPress={onQuit}
           style={{ paddingVertical: 4 }}
         >
-          <Text style={{ fontSize: 13, color: p().textSecondary }}>退出</Text>
+          <Text style={{ fontSize: 13, color: p().textSecondary }}>
+            {t("tray.quit")}
+          </Text>
         </View>
       </View>
       </View>

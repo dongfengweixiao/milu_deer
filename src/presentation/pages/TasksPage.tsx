@@ -14,6 +14,7 @@ import {
 } from "nsh";
 import type { NasAccountDto, SyncTaskDto } from "../../adapters/syncGateway";
 import { ASSETS, formatNasDisplayPath } from "../assets";
+import { t } from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
 import {
   formatSyncModeLabel,
@@ -28,26 +29,26 @@ export interface TasksPageProps {
 const GUIDE_HELP_URL = "https://help.fnnas.com/articles/v1/sync/how-to-use";
 
 interface GuideStepSpec {
-  readonly title: string;
-  readonly desc1: string;
-  readonly desc2: string;
+  readonly getTitle: () => string;
+  readonly getDesc1: () => string;
+  readonly getDesc2: () => string;
 }
 
 const GUIDE_STEPS: readonly GuideStepSpec[] = [
   {
-    title: "使用前准备",
-    desc1: "请先前往网页应用中心",
-    desc2: "下载 【飞牛同步】",
+    getTitle: () => t("tasks.guide.step1Title"),
+    getDesc1: () => t("tasks.guide.step1Desc1"),
+    getDesc2: () => t("tasks.guide.step1Desc2"),
   },
   {
-    title: "飞牛同步可以",
-    desc1: "将电脑与 NAS 连接",
-    desc2: "保持数据一致性",
+    getTitle: () => t("tasks.guide.step2Title"),
+    getDesc1: () => t("tasks.guide.step2Desc1"),
+    getDesc2: () => t("tasks.guide.step2Desc2"),
   },
   {
-    title: "飞牛同步 还可以",
-    desc1: "文件支持按需同步",
-    desc2: "释放电脑磁盘",
+    getTitle: () => t("tasks.guide.step3Title"),
+    getDesc1: () => t("tasks.guide.step3Desc1"),
+    getDesc2: () => t("tasks.guide.step3Desc2"),
   },
 ];
 
@@ -70,10 +71,10 @@ function isPrivateIp(host: string): boolean {
 }
 
 function formatConnLabel(account: NasAccountDto | null): string {
-  if (!account) return "局域网";
-  if (account.connType === "fnid") return "FN ID";
-  if (account.connType === "domain") return "域名";
-  return isPrivateIp(account.host) ? "局域网" : "公网 IP";
+  if (!account) return t("conn.lan");
+  if (account.connType === "fnid") return t("conn.fnid");
+  if (account.connType === "domain") return t("conn.domain");
+  return isPrivateIp(account.host) ? t("conn.lan") : t("conn.publicIp");
 }
 
 function sameTaskRefList(
@@ -309,7 +310,7 @@ function TaskCard(props: TaskCardProps) {
       >
         <View style={{ flex: 1.35, gap: 4 }}>
           <Text style={{ fontSize: 11, color: p().textMuted }}>
-            电脑文件路径
+            {t("tasks.localPath")}
           </Text>
           <Text
             style={{
@@ -324,7 +325,7 @@ function TaskCard(props: TaskCardProps) {
 
         <View style={{ flex: 1.35, gap: 4 }}>
           <Text style={{ fontSize: 11, color: p().textMuted }}>
-            NAS 文件路径
+            {t("tasks.nasPath")}
           </Text>
           <Text
             style={{
@@ -337,8 +338,10 @@ function TaskCard(props: TaskCardProps) {
           </Text>
         </View>
 
-        <View style={{ width: 110, gap: 4 }}>
-          <Text style={{ fontSize: 11, color: p().textMuted }}>规则设置</Text>
+        <View style={{ width: 136, gap: 4 }}>
+          <Text style={{ fontSize: 11, color: p().textMuted }}>
+            {t("tasks.ruleSettings")}
+          </Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Text style={{ fontSize: 13, color: p().textSecondary }}>
               {syncModeLabel()}
@@ -358,7 +361,7 @@ function TaskCard(props: TaskCardProps) {
                   color: p().primary,
                 }}
               >
-                镜像
+                {t("mode.mirrorBadge")}
               </Text>
             </If>
           </View>
@@ -385,7 +388,7 @@ function TaskCard(props: TaskCardProps) {
           <View
             testID={`task-menu-${taskId}`}
             style={{
-              width: 124,
+              width: 144,
               borderRadius: 8,
               borderWidth: 1,
               borderColor: p().borderStrong,
@@ -422,7 +425,7 @@ function TaskCard(props: TaskCardProps) {
                     color: p().primary,
                   }}
                 >
-                  重新登录
+                  {t("tasks.menu.relogin")}
                 </Text>
               </View>
             </If>
@@ -435,7 +438,7 @@ function TaskCard(props: TaskCardProps) {
               style={{ paddingHorizontal: 14, paddingVertical: 8 }}
             >
               <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                立即同步
+                {t("tasks.menu.syncNow")}
               </Text>
             </View>
             <View
@@ -447,7 +450,7 @@ function TaskCard(props: TaskCardProps) {
               style={{ paddingHorizontal: 14, paddingVertical: 8 }}
             >
               <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                任务设置
+                {t("tasks.menu.taskSettings")}
               </Text>
             </View>
             <View
@@ -459,7 +462,7 @@ function TaskCard(props: TaskCardProps) {
               style={{ paddingHorizontal: 14, paddingVertical: 8 }}
             >
               <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                同步日志
+                {t("tasks.menu.syncLogs")}
               </Text>
             </View>
             <If
@@ -470,7 +473,9 @@ function TaskCard(props: TaskCardProps) {
                   onPress={() => confirmDeleteId.set(taskId)}
                   style={{ paddingHorizontal: 14, paddingVertical: 8 }}
                 >
-                  <Text style={{ fontSize: 13, color: p().danger }}>删除</Text>
+                  <Text style={{ fontSize: 13, color: p().danger }}>
+                    {t("tasks.menu.delete")}
+                  </Text>
                 </View>
               }
             >
@@ -494,7 +499,7 @@ function TaskCard(props: TaskCardProps) {
                     color: p().danger,
                   }}
                 >
-                  确认删除
+                  {t("tasks.menu.confirmDelete")}
                 </Text>
               </View>
             </If>
@@ -607,7 +612,10 @@ export function TasksPage(props: TasksPageProps) {
 
   const handleLearnMore = () => {
     void openUrl(GUIDE_HELP_URL).catch(() => {
-      store.showToast("info", `请在浏览器打开：${GUIDE_HELP_URL}`);
+      store.showToast(
+        "info",
+        t("common.openInBrowser", { url: GUIDE_HELP_URL }),
+      );
     });
   };
 
@@ -640,7 +648,7 @@ export function TasksPage(props: TasksPageProps) {
         groups.set(deviceId, {
           deviceId,
           account: acc,
-          nasName: acc?.nasName || task.address || "飞牛 NAS",
+          nasName: acc?.nasName || task.address || t("common.fnosNas"),
           connLabel: formatConnLabel(acc),
           endpoint: acc ? `${acc.host}:${acc.port}` : task.address,
           tasks: [task],
@@ -694,7 +702,7 @@ export function TasksPage(props: TasksPageProps) {
             color: p().textPrimary,
           }}
         >
-          同步任务
+          {t("tasks.title")}
         </Text>
       </View>
 
@@ -765,7 +773,7 @@ export function TasksPage(props: TasksPageProps) {
                     marginBottom: 4,
                   }}
                 >
-                  {GUIDE_STEPS[guideStep()].title}
+                  {GUIDE_STEPS[guideStep()].getTitle()}
                 </Text>
                 <Text
                   style={{
@@ -774,7 +782,7 @@ export function TasksPage(props: TasksPageProps) {
                     color: p().textPrimary,
                   }}
                 >
-                  {GUIDE_STEPS[guideStep()].desc1}
+                  {GUIDE_STEPS[guideStep()].getDesc1()}
                 </Text>
                 <Text
                   style={{
@@ -783,7 +791,7 @@ export function TasksPage(props: TasksPageProps) {
                     color: p().textPrimary,
                   }}
                 >
-                  {GUIDE_STEPS[guideStep()].desc2}
+                  {GUIDE_STEPS[guideStep()].getDesc2()}
                 </Text>
               </View>
 
@@ -828,7 +836,7 @@ export function TasksPage(props: TasksPageProps) {
                     color: p().primary,
                   }}
                 >
-                  了解更多
+                  {t("tasks.guide.learnMore")}
                 </Text>
               </View>
 
@@ -857,7 +865,7 @@ export function TasksPage(props: TasksPageProps) {
                         color: p().primary,
                       }}
                     >
-                      上一步
+                      {t("common.prevStep")}
                     </Text>
                   </View>
                 ) : null}
@@ -886,7 +894,7 @@ export function TasksPage(props: TasksPageProps) {
                         color: "#FFFFFF",
                       }}
                     >
-                      下一步
+                      {t("common.nextStep")}
                     </Text>
                   </View>
                 ) : (
@@ -920,7 +928,7 @@ export function TasksPage(props: TasksPageProps) {
                         color: "#FFFFFF",
                       }}
                     >
-                      创建同步任务
+                      {t("nav.createTask")}
                     </Text>
                   </View>
                 )}

@@ -10,12 +10,13 @@ import { SettingsPage } from "../SettingsPage";
 
 function createSettingsHarnessGateway(
   updateCheckEnabled: boolean,
+  initialLanguage: string,
   onSaved: (next: AppSettingsDto) => void,
 ): SyncGateway {
   let settings: AppSettingsDto = {
     autoStart: false,
     autoUpdate: false,
-    language: "zh-CN",
+    language: initialLanguage,
     darkMode: true,
     logSaveDay: 360,
     logSaveSize: 1_000_000,
@@ -77,16 +78,22 @@ function createSettingsHarnessGateway(
 
 function SettingsPageHarnessApp() {
   const updateCheckEnabled = host.params?.updateCheckEnabled !== false;
+  const initialLanguage =
+    typeof host.params?.language === "string" ? host.params.language : "zh-CN";
   const savedSummary = signal<string>("initial");
   const savedLogRules = signal<string>("initial");
-  const gateway = createSettingsHarnessGateway(updateCheckEnabled, (next) => {
-    savedSummary.set(
-      `autoStart=${next.autoStart},autoUpdate=${next.autoUpdate},darkMode=${next.darkMode}`,
-    );
-    savedLogRules.set(
-      `logSaveSize=${next.logSaveSize},logSaveDay=${next.logSaveDay}`,
-    );
-  });
+  const gateway = createSettingsHarnessGateway(
+    updateCheckEnabled,
+    initialLanguage,
+    (next) => {
+      savedSummary.set(
+        `autoStart=${next.autoStart},autoUpdate=${next.autoUpdate},darkMode=${next.darkMode}`,
+      );
+      savedLogRules.set(
+        `logSaveSize=${next.logSaveSize},logSaveDay=${next.logSaveDay}`,
+      );
+    },
+  );
   const store = createSyncStore(gateway);
 
   return (
@@ -100,6 +107,11 @@ function SettingsPageHarnessApp() {
       <View
         testID="settings-log-rules-telemetry"
         accessibilityLabel={savedLogRules()}
+        style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0 }}
+      />
+      <View
+        testID="settings-language-telemetry"
+        accessibilityLabel={`lang=${store.settings().language}`}
         style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0 }}
       />
     </View>

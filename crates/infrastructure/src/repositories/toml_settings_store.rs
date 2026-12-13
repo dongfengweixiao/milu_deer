@@ -27,7 +27,7 @@ impl Default for TomlSettingsDoc {
         Self {
             auto_start: false,
             auto_update: false,
-            language: "zh-CN".to_owned(),
+            language: "system".to_owned(),
             dark_mode: true,
             log_save_day: DEFAULT_LOG_SAVE_DAY,
             log_save_size: DEFAULT_LOG_SAVE_SIZE,

@@ -1,4 +1,5 @@
 import type { ImageAsset } from "nsh";
+import { t } from "./i18n";
 
 import trayIcon from "../../assets/milu_deer_icon.png";
 import brandIcon from "../../assets/milu_deer_badge_icon.png";
@@ -177,15 +178,17 @@ export function formatNasDisplayPath(rawPath: string): string {
   if (parts.length === 0) return clean;
   const volMatch = /^vol(\d+)$/i.exec(parts[0]);
   if (!volMatch) return rawPath;
-  const volLabel = `存储空间 ${volMatch[1]}`;
+  const volLabel = t("nasPath.volume", { index: volMatch[1] });
   if (parts.length === 1) return volLabel;
   if (parts[1] === "@team") {
     const rest = parts.slice(2).join("/");
-    return rest ? `${volLabel}/团队文件/${rest}` : `${volLabel}/团队文件`;
+    const teamLabel = t("nasPath.teamFiles");
+    return rest ? `${volLabel}/${teamLabel}/${rest}` : `${volLabel}/${teamLabel}`;
   }
   if (/^\d+$/.test(parts[1])) {
     const rest = parts.slice(2).join("/");
-    return rest ? `${volLabel}/我的文件/${rest}` : `${volLabel}/我的文件`;
+    const myLabel = t("nasPath.myFiles");
+    return rest ? `${volLabel}/${myLabel}/${rest}` : `${volLabel}/${myLabel}`;
   }
   return `${volLabel}/${parts.slice(1).join("/")}`;
 }

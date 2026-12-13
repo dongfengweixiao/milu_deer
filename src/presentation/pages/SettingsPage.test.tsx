@@ -152,3 +152,65 @@ test("SettingsPage sync log retention dropdowns render in Overlay without changi
     "logSaveSize=3000000,logSaveDay=90",
   );
 });
+
+test("SettingsPage language dropdown switches between Simplified Chinese (麋鹿) and English (Milu Deer) live", async () => {
+  const app = await open("./__fixtures__/SettingsPageHarness.tsx", {
+    platform: "windows",
+    width: 960,
+    height: 660,
+    locale: "zh-CN",
+  });
+
+  expect(app.texts()).toContain("设置");
+  expect(app.texts()).toContain("当前版本：麋鹿 v0.1.0");
+
+  const initialGeneralCard = app.layout("id:settings-general-card");
+  expect(initialGeneralCard).not.toBeNull();
+
+  // Open language menu in Overlay without changing general card height
+  await app.press("id:settings-language-select");
+  expect(app.shows("id:settings-language-menu")).toBe(true);
+  expect(app.layout("id:settings-language-menu")?.clipped).toBe(false);
+  expect(app.layout("id:settings-general-card")?.height).toBe(
+    initialGeneralCard!.height,
+  );
+
+  // Switch to English -> immediate reactive translation
+  await app.press("id:settings-language-opt-en");
+  expect(app.shows("id:settings-language-menu")).toBe(false);
+  expect(app.texts()).toContain("Settings");
+  expect(app.texts()).toContain("General");
+  expect(app.texts()).toContain("Sync Log Cleanup Rules");
+  expect(app.texts()).toContain("Current version: Milu Deer v0.1.0");
+  expect(app.accessibility("id:settings-language-telemetry")?.label).toBe(
+    "lang=en",
+  );
+
+  // Switch back to Simplified Chinese
+  await app.press("id:settings-language-select");
+  await app.press("id:settings-language-opt-zh-CN");
+  expect(app.texts()).toContain("设置");
+  expect(app.texts()).toContain("当前版本：麋鹿 v0.1.0");
+  expect(app.accessibility("id:settings-language-telemetry")?.label).toBe(
+    "lang=zh-CN",
+  );
+});
+
+test("SettingsPage follows system locale dynamically when language is set to system", async () => {
+  const app = await open("./__fixtures__/SettingsPageHarness.tsx", {
+    platform: "windows",
+    width: 960,
+    height: 660,
+    locale: "en-US",
+    host: {
+      params: { language: "system" },
+    },
+  });
+
+  expect(app.texts()).toContain("Settings");
+  expect(app.texts()).toContain("Current version: Milu Deer v0.1.0");
+
+  await app.setLocaleSettings({ languages: ["zh-CN"] });
+  expect(app.texts()).toContain("设置");
+  expect(app.texts()).toContain("当前版本：麋鹿 v0.1.0");
+});

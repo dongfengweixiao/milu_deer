@@ -1,7 +1,13 @@
 import { Image, Scroll, Text, View } from "nsh";
 import { ASSETS, getFileIcon } from "../assets";
+import { t } from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
-import { formatBytes, formatTimestamp, getPalette } from "../theme";
+import {
+  formatBytes,
+  formatLogActionLabel,
+  formatTimestamp,
+  getPalette,
+} from "../theme";
 
 export interface MiniBarDrawerProps {
   store: SyncStore;
@@ -13,11 +19,15 @@ export function MiniBarDrawer(props: MiniBarDrawerProps) {
 
   const summaryTitle = () => {
     const s = store.summary();
-    if (s.totalTasks === 0) return "暂无同步任务";
-    if (s.syncingTasks > 0) return `正在同步 ${s.syncingTasks} 个任务`;
-    if (s.pausedTasks === s.totalTasks) return "所有任务均已暂停";
-    if (s.errorTasks > 0) return `${s.errorTasks} 个任务存在异常`;
-    return `全部 ${s.totalTasks} 个任务已同步完成`;
+    if (s.totalTasks === 0) return t("miniBar.noTasks");
+    if (s.syncingTasks > 0) {
+      return t("miniBar.syncingCount", { count: String(s.syncingTasks) });
+    }
+    if (s.pausedTasks === s.totalTasks) return t("miniBar.allPaused");
+    if (s.errorTasks > 0) {
+      return t("miniBar.errorCount", { count: String(s.errorTasks) });
+    }
+    return t("miniBar.allCompleted", { count: String(s.totalTasks) });
   };
 
   return (
@@ -46,7 +56,7 @@ export function MiniBarDrawer(props: MiniBarDrawerProps) {
             color: p().textPrimary,
           }}
         >
-          传输与最近完成
+          {t("miniBar.title")}
         </Text>
         <View
           onPress={() => store.closeMiniBar()}
@@ -57,7 +67,9 @@ export function MiniBarDrawer(props: MiniBarDrawerProps) {
             backgroundColor: p().surfaceAlt,
           }}
         >
-          <Text style={{ fontSize: 11, color: p().textSecondary }}>收起</Text>
+          <Text style={{ fontSize: 11, color: p().textSecondary }}>
+            {t("miniBar.collapse")}
+          </Text>
         </View>
       </View>
 
@@ -99,7 +111,7 @@ export function MiniBarDrawer(props: MiniBarDrawerProps) {
               style={{ width: 92, height: 92 }}
             />
             <Text style={{ fontSize: 12, color: p().textMuted }}>
-              暂无传输记录
+              {t("miniBar.empty")}
             </Text>
           </View>
         ) : (
@@ -140,7 +152,7 @@ export function MiniBarDrawer(props: MiniBarDrawerProps) {
                         numberOfLines: 1,
                       }}
                     >
-                      {`${item.actionLabel} · ${formatBytes(item.fileSize)} · ${formatTimestamp(item.createdAt).slice(11)}`}
+                      {`${formatLogActionLabel(item.actionCode, item.actionLabel)} · ${formatBytes(item.fileSize)} · ${formatTimestamp(item.createdAt).slice(11)}`}
                     </Text>
                   </View>
                   <Text
@@ -150,7 +162,7 @@ export function MiniBarDrawer(props: MiniBarDrawerProps) {
                       color: item.status === 1 ? p().success : p().danger,
                     }}
                   >
-                    {item.status === 1 ? "成功" : "失败"}
+                    {item.status === 1 ? t("common.success") : t("common.failed")}
                   </Text>
                 </View>
               ))}

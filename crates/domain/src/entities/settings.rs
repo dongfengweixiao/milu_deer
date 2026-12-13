@@ -34,7 +34,7 @@ impl Default for AppSettings {
         Self {
             auto_start: false,
             auto_update: false,
-            language: "zh-CN".to_owned(),
+            language: "system".to_owned(),
             dark_mode: true,
             log_save_day: DEFAULT_LOG_SAVE_DAY,
             log_save_size: DEFAULT_LOG_SAVE_SIZE,
@@ -88,6 +88,18 @@ mod tests {
             UPDATE_CHECK_ENABLED,
             cfg!(feature = "update-check") && !cfg!(milu_disable_update_check)
         );
+    }
+
+    #[test]
+    fn default_language_follows_system_and_validates_known_locales() {
+        let mut settings = AppSettings::default();
+        assert_eq!(settings.language, "system");
+        assert!(settings.validate().is_ok());
+
+        for lang in ["system", "zh-CN", "en"] {
+            settings.language = lang.to_owned();
+            assert!(settings.validate().is_ok());
+        }
     }
 
     #[test]

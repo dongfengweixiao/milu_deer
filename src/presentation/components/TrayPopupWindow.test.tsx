@@ -1,13 +1,18 @@
 import { expect, open, test } from "nsh/test";
 import { FN_CONNECT_UPGRADE_URL, formatRelativeTime } from "./TrayPopupWindow";
 
-test("formatRelativeTime formats Chinese relative timestamps accurately", () => {
+test("formatRelativeTime formats Chinese and English relative timestamps accurately", () => {
   const now = 1_750_000_000_000;
-  expect(formatRelativeTime(now - 5_000, now)).toBe("刚刚");
-  expect(formatRelativeTime(now - 59_000, now)).toBe("刚刚");
-  expect(formatRelativeTime(now - 120_000, now)).toBe("2分钟前");
-  expect(formatRelativeTime(now - 3 * 3_600_000, now)).toBe("3小时前");
-  expect(formatRelativeTime(now - 2 * 86_400_000, now)).toBe("2天前");
+  expect(formatRelativeTime(now - 5_000, now, "zh-CN")).toBe("刚刚");
+  expect(formatRelativeTime(now - 59_000, now, "zh-CN")).toBe("刚刚");
+  expect(formatRelativeTime(now - 120_000, now, "zh-CN")).toBe("2分钟前");
+  expect(formatRelativeTime(now - 3 * 3_600_000, now, "zh-CN")).toBe("3小时前");
+  expect(formatRelativeTime(now - 2 * 86_400_000, now, "zh-CN")).toBe("2天前");
+
+  expect(formatRelativeTime(now - 5_000, now, "en")).toBe("Just now");
+  expect(formatRelativeTime(now - 120_000, now, "en")).toBe("2m ago");
+  expect(formatRelativeTime(now - 3 * 3_600_000, now, "en")).toBe("3h ago");
+  expect(formatRelativeTime(now - 2 * 86_400_000, now, "en")).toBe("2d ago");
 });
 
 test("TrayPopupWindow renders empty & populated layouts and wires all 4 footer actions", async () => {

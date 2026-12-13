@@ -1,4 +1,5 @@
 import {
+  effect,
   Image,
   Overlay,
   Scroll,
@@ -10,6 +11,12 @@ import {
 } from "nsh";
 import { Input, Switch } from "nsh/base";
 import { ASSETS } from "../assets";
+import {
+  applyLanguagePreference,
+  normalizeLanguageSetting,
+  t,
+  type LanguageSetting,
+} from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
 import { getPalette } from "../theme";
 
@@ -17,37 +24,54 @@ export interface SettingsPageProps {
   store: SyncStore;
 }
 
-const LOG_COUNT_OPTIONS: readonly { label: string; value: number }[] = [
-  { label: "100 万条", value: 1_000_000 },
-  { label: "300 万条", value: 3_000_000 },
-  { label: "500 万条", value: 5_000_000 },
+const LANGUAGE_OPTIONS: readonly {
+  getLabel: () => string;
+  value: LanguageSetting;
+}[] = [
+  { getLabel: () => t("settings.languageSystem"), value: "system" },
+  { getLabel: () => t("settings.languageZhCN"), value: "zh-CN" },
+  { getLabel: () => t("settings.languageEn"), value: "en" },
 ];
 
-const LOG_DAY_OPTIONS: readonly { label: string; value: number }[] = [
-  { label: "30 天", value: 30 },
-  { label: "90 天", value: 90 },
-  { label: "180 天", value: 180 },
-  { label: "360 天", value: 360 },
+const LOG_COUNT_OPTIONS: readonly { getLabel: () => string; value: number }[] = [
+  { getLabel: () => t("settings.logCount1M"), value: 1_000_000 },
+  { getLabel: () => t("settings.logCount3M"), value: 3_000_000 },
+  { getLabel: () => t("settings.logCount5M"), value: 5_000_000 },
 ];
+
+const LOG_DAY_OPTIONS: readonly { getLabel: () => string; value: number }[] = [
+  { getLabel: () => t("settings.logDay30"), value: 30 },
+  { getLabel: () => t("settings.logDay90"), value: 90 },
+  { getLabel: () => t("settings.logDay180"), value: 180 },
+  { getLabel: () => t("settings.logDay360"), value: 360 },
+];
+
+function formatLanguageLabel(raw: string): string {
+  const normalized = normalizeLanguageSetting(raw);
+  const matched = LANGUAGE_OPTIONS.find((o) => o.value === normalized);
+  return matched ? matched.getLabel() : t("settings.languageSystem");
+}
 
 function formatLogCountLabel(size: number): string {
-  if (size <= 0) return "不限制";
+  if (size <= 0) return t("common.unlimited");
   const matched = LOG_COUNT_OPTIONS.find((o) => o.value === size);
-  if (matched) return matched.label;
-  return `${Math.max(1, Math.round(size / 10_000))} 万条`;
+  if (matched) return matched.getLabel();
+  return t("settings.logCountUnit", {
+    count: String(Math.max(1, Math.round(size / 10_000))),
+  });
 }
 
 function formatLogDayLabel(days: number): string {
-  if (days <= 0) return "不限制";
+  if (days <= 0) return t("common.unlimited");
   const matched = LOG_DAY_OPTIONS.find((o) => o.value === days);
-  if (matched) return matched.label;
-  return `${days} 天`;
+  if (matched) return matched.getLabel();
+  return t("settings.logDayUnit", { days: String(days) });
 }
 
 interface SettingSwitchRowProps {
   testID: string;
-  label: string;
-  desc: string;
+  label: Accessor<string>;
+  desc: Accessor<string>;
   value: Accessor<boolean>;
   darkMode: Accessor<boolean>;
   showDivider: boolean;
@@ -76,16 +100,16 @@ function SettingSwitchRow(props: SettingSwitchRowProps) {
             color: p().textPrimary,
           }}
         >
-          {props.label}
+          {props.label()}
         </Text>
         <Text style={{ fontSize: 11, color: p().textMuted }}>
-          {props.desc}
+          {props.desc()}
         </Text>
       </View>
       <Switch
         testID={props.testID}
         checked={props.value()}
-        accessibilityLabel={props.label}
+        accessibilityLabel={props.label()}
         hitSlop={6}
         onChange={(e) => props.onChange(e.checked)}
         style={{ cursor: "pointer" }}
@@ -146,9 +170,14 @@ export function SettingsPage(props: SettingsPageProps) {
   const logSaveDay = signal<number>(
     initial.logSaveDay > 0 ? initial.logSaveDay : 360,
   );
-  const openDropdown = signal<"count" | "day" | null>(null);
+  const openDropdown = signal<"language" | "count" | "day" | null>(null);
+  const languageSelectRef = signal<ViewRef | null>(null);
   const countSelectRef = signal<ViewRef | null>(null);
   const daySelectRef = signal<ViewRef | null>(null);
+
+  effect(() => {
+    applyLanguagePreference(store.settings().language);
+  });
 
   const saveAll = () => {
     openDropdown.set(null);
@@ -211,10 +240,10 @@ export function SettingsPage(props: SettingsPageProps) {
               color: p().textPrimary,
             }}
           >
-            设置
+            {t("settings.title")}
           </Text>
           <Text style={{ fontSize: 12, color: p().textMuted }}>
-            管理全局限速、日志清理规则与已连接 NAS 设备
+            {t("settings.subtitle")}
           </Text>
         </View>
         <View
@@ -228,7 +257,7 @@ export function SettingsPage(props: SettingsPageProps) {
           }}
         >
           <Text style={{ fontSize: 13, fontWeight: "600", color: "#FFFFFF" }}>
-            保存设置
+            {t("settings.saveBtn")}
           </Text>
         </View>
       </View>
@@ -237,6 +266,7 @@ export function SettingsPage(props: SettingsPageProps) {
         <View style={{ gap: 14, paddingBottom: 24 }}>
           {/* General Preferences */}
           <View
+            testID="settings-general-card"
             style={{
               backgroundColor: p().surface,
               borderRadius: 12,
@@ -253,13 +283,13 @@ export function SettingsPage(props: SettingsPageProps) {
                 color: p().textPrimary,
               }}
             >
-              常规设置
+              {t("settings.generalTitle")}
             </Text>
 
             <SettingSwitchRow
               testID="settings-switch-auto-start"
-              label="开机时自动启动"
-              desc="登录系统后自动在后台启动同步服务"
+              label={() => t("settings.autoStart")}
+              desc={() => t("settings.autoStartDesc")}
               value={autoStart}
               darkMode={store.darkMode}
               showDivider={true}
@@ -268,8 +298,8 @@ export function SettingsPage(props: SettingsPageProps) {
             {store.updateCheckEnabled() ? (
               <SettingSwitchRow
                 testID="settings-switch-auto-update"
-                label="有新版本时自动更新"
-                desc="后台检测 Milu Deer 新版本并提示升级"
+                label={() => t("settings.autoUpdate")}
+                desc={() => t("settings.autoUpdateDesc")}
                 value={autoUpdate}
                 darkMode={store.darkMode}
                 showDivider={true}
@@ -278,17 +308,159 @@ export function SettingsPage(props: SettingsPageProps) {
             ) : null}
             <SettingSwitchRow
               testID="settings-switch-dark-mode"
-              label="深色外观模式"
-              desc="切换浅色 / 深色界面主题"
+              label={() => t("settings.darkMode")}
+              desc={() => t("settings.darkModeDesc")}
               value={store.darkMode}
               darkMode={store.darkMode}
-              showDivider={false}
+              showDivider={true}
               onChange={(checked) => {
                 if (checked !== store.darkMode()) {
                   store.toggleDarkMode();
                 }
               }}
             />
+
+            {/* Display Language Selector */}
+            <View>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  paddingVertical: 6,
+                }}
+              >
+                <View style={{ gap: 2 }}>
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      fontWeight: "600",
+                      color: p().textPrimary,
+                    }}
+                  >
+                    {t("settings.language")}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: p().textMuted }}>
+                    {t("settings.languageDesc")}
+                  </Text>
+                </View>
+
+                <View
+                  ref={(node) => {
+                    languageSelectRef.set(node);
+                  }}
+                  testID="settings-language-select"
+                  onPress={() => {
+                    openDropdown.set(
+                      openDropdown() === "language" ? null : "language",
+                    );
+                  }}
+                  style={{
+                    width: 168,
+                    height: 32,
+                    borderRadius: 6,
+                    borderWidth: 1,
+                    borderColor:
+                      openDropdown() === "language"
+                        ? p().primary
+                        : p().borderStrong,
+                    backgroundColor: p().surface,
+                    paddingHorizontal: 10,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                    {formatLanguageLabel(store.settings().language)}
+                  </Text>
+                  <Text style={{ fontSize: 12, color: p().textMuted }}>
+                    {openDropdown() === "language" ? "▴" : "▾"}
+                  </Text>
+                </View>
+              </View>
+
+              <If when={openDropdown() === "language"}>
+                <Overlay
+                  anchor={languageSelectRef()}
+                  placement="bottom"
+                  align="end"
+                  offset={4}
+                  margin={8}
+                  onPressOutside={() => {
+                    if (openDropdown() === "language") {
+                      openDropdown.set(null);
+                    }
+                  }}
+                  onCancel={() => {
+                    if (openDropdown() === "language") {
+                      openDropdown.set(null);
+                    }
+                  }}
+                >
+                  <View
+                    testID="settings-language-menu"
+                    style={{
+                      width: 168,
+                      borderRadius: 6,
+                      borderWidth: 1,
+                      borderColor: p().borderStrong,
+                      backgroundColor: p().surface,
+                      paddingVertical: 4,
+                      boxShadow: [
+                        { x: 0, y: 8, blur: 20, color: "rgba(0, 0, 0, 0.24)" },
+                      ],
+                    }}
+                  >
+                    {LANGUAGE_OPTIONS.map((opt) => {
+                      const selected =
+                        normalizeLanguageSetting(store.settings().language) ===
+                        opt.value;
+                      return (
+                        <View
+                          testID={`settings-language-opt-${opt.value}`}
+                          onPress={() => {
+                            store.setLanguage(opt.value);
+                            openDropdown.set(null);
+                          }}
+                          style={{
+                            paddingHorizontal: 12,
+                            paddingVertical: 7,
+                            backgroundColor: selected
+                              ? p().primarySoft
+                              : "transparent",
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              fontWeight: selected ? "600" : "400",
+                              color: selected ? p().primary : p().textPrimary,
+                            }}
+                          >
+                            {opt.getLabel()}
+                          </Text>
+                          {selected ? (
+                            <Text
+                              style={{
+                                fontSize: 12,
+                                fontWeight: "700",
+                                color: p().primary,
+                              }}
+                            >
+                              ✓
+                            </Text>
+                          ) : null}
+                        </View>
+                      );
+                    })}
+                  </View>
+                </Overlay>
+              </If>
+            </View>
           </View>
 
           {/* Sync Log Cleanup Rules (matches original stacked checkbox + 200px Select rows) */}
@@ -310,7 +482,7 @@ export function SettingsPage(props: SettingsPageProps) {
                 color: p().textPrimary,
               }}
             >
-              同步日志删除规则
+              {t("settings.logRulesTitle")}
             </Text>
 
             {/* Row 1: 日志保存数量 */}
@@ -335,12 +507,12 @@ export function SettingsPage(props: SettingsPageProps) {
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 8,
-                    width: 116,
+                    width: 152,
                   }}
                 >
                   {renderCheckbox(logCountLimited())}
                   <Text style={{ fontSize: 14, color: p().textPrimary }}>
-                    日志保存数量
+                    {t("settings.logCountLabel")}
                   </Text>
                 </View>
 
@@ -382,7 +554,7 @@ export function SettingsPage(props: SettingsPageProps) {
                   >
                     {logCountLimited()
                       ? formatLogCountLabel(logSaveSize())
-                      : "不限制"}
+                      : t("common.unlimited")}
                   </Text>
                   <Text
                     style={{
@@ -454,7 +626,7 @@ export function SettingsPage(props: SettingsPageProps) {
                               color: selected ? p().primary : p().textPrimary,
                             }}
                           >
-                            {opt.label}
+                            {opt.getLabel()}
                           </Text>
                           {selected ? (
                             <Text
@@ -497,12 +669,12 @@ export function SettingsPage(props: SettingsPageProps) {
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 8,
-                    width: 116,
+                    width: 152,
                   }}
                 >
                   {renderCheckbox(logDayLimited())}
                   <Text style={{ fontSize: 14, color: p().textPrimary }}>
-                    日志保存时间
+                    {t("settings.logDayLabel")}
                   </Text>
                 </View>
 
@@ -542,7 +714,7 @@ export function SettingsPage(props: SettingsPageProps) {
                   >
                     {logDayLimited()
                       ? formatLogDayLabel(logSaveDay())
-                      : "不限制"}
+                      : t("common.unlimited")}
                   </Text>
                   <Text
                     style={{
@@ -614,7 +786,7 @@ export function SettingsPage(props: SettingsPageProps) {
                               color: selected ? p().primary : p().textPrimary,
                             }}
                           >
-                            {opt.label}
+                            {opt.getLabel()}
                           </Text>
                           {selected ? (
                             <Text
@@ -636,7 +808,7 @@ export function SettingsPage(props: SettingsPageProps) {
             </View>
           </View>
 
-          {/* Global Speed Limit (matches QQ_2026-12-13_15-57-33.png pixel-for-pixel) */}
+          {/* Global Speed Limit */}
           <View
             testID="settings-speed-limit-card"
             style={{
@@ -655,7 +827,7 @@ export function SettingsPage(props: SettingsPageProps) {
                 color: p().textPrimary,
               }}
             >
-              全局限速设置
+              {t("settings.speedLimitTitle")}
             </Text>
 
             {/* Row 1: 最大上传速度 */}
@@ -673,12 +845,12 @@ export function SettingsPage(props: SettingsPageProps) {
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 8,
-                  width: 116,
+                  width: 152,
                 }}
               >
                 {renderCheckbox(uploadLimited())}
                 <Text style={{ fontSize: 14, color: p().textPrimary }}>
-                  最大上传速度
+                  {t("settings.maxUploadSpeed")}
                 </Text>
               </View>
 
@@ -704,7 +876,7 @@ export function SettingsPage(props: SettingsPageProps) {
                     <Input
                       testID="settings-upload-limit-input"
                       value={uploadLimitText()}
-                      placeholder="请输入"
+                      placeholder={t("settings.inputPlaceholder")}
                       onChange={(e) =>
                         uploadLimitText.set(e.value.replace(/[^\d]/g, ""))
                       }
@@ -719,7 +891,7 @@ export function SettingsPage(props: SettingsPageProps) {
                       color: p().textMuted,
                     }}
                   >
-                    不限制
+                    {t("common.unlimited")}
                   </Text>
                 )}
                 <Text
@@ -749,12 +921,12 @@ export function SettingsPage(props: SettingsPageProps) {
                   flexDirection: "row",
                   alignItems: "center",
                   gap: 8,
-                  width: 116,
+                  width: 152,
                 }}
               >
                 {renderCheckbox(downloadLimited())}
                 <Text style={{ fontSize: 14, color: p().textPrimary }}>
-                  最大下载速度
+                  {t("settings.maxDownloadSpeed")}
                 </Text>
               </View>
 
@@ -782,7 +954,7 @@ export function SettingsPage(props: SettingsPageProps) {
                     <Input
                       testID="settings-download-limit-input"
                       value={downloadLimitText()}
-                      placeholder="请输入"
+                      placeholder={t("settings.inputPlaceholder")}
                       onChange={(e) =>
                         downloadLimitText.set(e.value.replace(/[^\d]/g, ""))
                       }
@@ -797,7 +969,7 @@ export function SettingsPage(props: SettingsPageProps) {
                       color: p().textMuted,
                     }}
                   >
-                    不限制
+                    {t("common.unlimited")}
                   </Text>
                 )}
                 <Text
@@ -838,7 +1010,7 @@ export function SettingsPage(props: SettingsPageProps) {
                   color: p().textPrimary,
                 }}
               >
-                已连接 NAS 设备
+                {t("settings.devicesTitle")}
               </Text>
               <View
                 onPress={() => store.openConnectModal()}
@@ -856,7 +1028,7 @@ export function SettingsPage(props: SettingsPageProps) {
                     color: p().primary,
                   }}
                 >
-                  添加设备
+                  {t("settings.addDeviceBtn")}
                 </Text>
               </View>
             </View>
@@ -872,7 +1044,7 @@ export function SettingsPage(props: SettingsPageProps) {
                   style={{ width: 96, height: 80 }}
                 />
                 <Text style={{ fontSize: 12, color: p().textMuted }}>
-                  尚未连接任何飞牛 NAS 设备
+                  {t("settings.noDevices")}
                 </Text>
               </View>
             ) : (
@@ -912,7 +1084,7 @@ export function SettingsPage(props: SettingsPageProps) {
                           {`${acc.nasName} (${acc.username})`}
                         </Text>
                         <Text style={{ fontSize: 11, color: p().textMuted }}>
-                          {`${acc.host}:${acc.port} · fnOS ${acc.fnosVersion || "未知"} · ${acc.osEdition}${acc.fnId ? ` · FN ID: ${acc.fnId}` : ""}`}
+                          {`${acc.host}:${acc.port} · fnOS ${acc.fnosVersion || t("common.unknown")} · ${acc.osEdition}${acc.fnId ? ` · FN ID: ${acc.fnId}` : ""}`}
                         </Text>
                       </View>
                     </View>
@@ -932,7 +1104,7 @@ export function SettingsPage(props: SettingsPageProps) {
                           color: p().danger,
                         }}
                       >
-                        删除设备
+                        {t("settings.deleteDeviceBtn")}
                       </Text>
                     </View>
                   </View>
@@ -964,16 +1136,20 @@ export function SettingsPage(props: SettingsPageProps) {
                   color: p().textPrimary,
                 }}
               >
-                {store.updateCheckEnabled() ? "版本更新" : "关于"}
+                {store.updateCheckEnabled()
+                  ? t("settings.versionTitle")
+                  : t("settings.aboutTitle")}
               </Text>
               <Text style={{ fontSize: 12, color: p().textMuted }}>
-                {`当前版本：Milu Deer v${store.appVersion()} (Rust + NSH Clean Architecture)`}
+                {t("settings.currentVersion", { version: store.appVersion() })}
               </Text>
             </View>
             {store.updateCheckEnabled() ? (
               <View
                 testID="btn-check-update"
-                onPress={() => store.showToast("info", "当前已经是最新版本")}
+                onPress={() =>
+                  store.showToast("info", t("settings.alreadyLatestToast"))
+                }
                 style={{
                   paddingHorizontal: 12,
                   paddingVertical: 7,
@@ -990,7 +1166,7 @@ export function SettingsPage(props: SettingsPageProps) {
                     color: p().textPrimary,
                   }}
                 >
-                  检查更新
+                  {t("settings.checkUpdateBtn")}
                 </Text>
               </View>
             ) : null}

@@ -10,6 +10,7 @@ import {
   formatNasDisplayPath,
   getSyncModeImage,
 } from "../assets";
+import { t } from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
 import { formatSyncModeLabel, getPalette } from "../theme";
 
@@ -52,26 +53,26 @@ function nextSizeUnit(cur: SizeUnit): SizeUnit {
 
 const MODE_OPTIONS: readonly {
   mode: SyncMode;
-  title: string;
-  desc: string;
-  mirrorDesc?: string;
+  getTitle: () => string;
+  getDesc: () => string;
+  getMirrorDesc?: () => string;
 }[] = [
   {
     mode: "twoWay",
-    title: "双向同步",
-    desc: "* 任意一端文件修改时，另外一端将会实时同步修改",
+    getTitle: () => t("mode.twoWay"),
+    getDesc: () => t("mode.twoWayDesc"),
   },
   {
     mode: "downloadOnly",
-    title: "仅下载",
-    desc: "* 仅NAS数据同步至计算机。删除NAS端文件时，电脑端文件将保留。",
-    mirrorDesc: "* 仅NAS数据同步至计算机。删除NAS端文件时，电脑端文件将同步删除。",
+    getTitle: () => t("mode.downloadOnly"),
+    getDesc: () => t("mode.downloadOnlyDesc"),
+    getMirrorDesc: () => t("mode.downloadMirrorDesc"),
   },
   {
     mode: "uploadOnly",
-    title: "仅上传",
-    desc: "* 仅设备端数据同步至NAS。删除设备端文件时，NAS端文件将保留。",
-    mirrorDesc: "* 仅设备端数据同步至NAS。删除设备端文件时，NAS端文件将同步删除。",
+    getTitle: () => t("mode.uploadOnly"),
+    getDesc: () => t("mode.uploadOnlyDesc"),
+    getMirrorDesc: () => t("mode.uploadMirrorDesc"),
   },
 ];
 
@@ -149,10 +150,10 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
 
   const currentModeDesc = () => {
     const spec = MODE_OPTIONS.find((m) => m.mode === mode()) ?? MODE_OPTIONS[0];
-    if (spec.mode !== "twoWay" && openMirror() && spec.mirrorDesc) {
-      return spec.mirrorDesc;
+    if (spec.mode !== "twoWay" && openMirror() && spec.getMirrorDesc) {
+      return spec.getMirrorDesc();
     }
-    return spec.desc;
+    return spec.getDesc();
   };
 
   const loadRemoteDirs = (path: string, isTeam: boolean) => {
@@ -201,7 +202,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
   const handleConfirmNewFolder = () => {
     const folder = newFolderName().trim();
     if (!folder) {
-      store.showToast("error", "请输入文件夹名称");
+      store.showToast("error", t("wizard.errEmptyFolderName"));
       return;
     }
     const baseDir = computeNewFolderTargetDir();
@@ -265,11 +266,11 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
   const handleStep2Next = () => {
     const trimmed = taskName().trim();
     if (!trimmed) {
-      store.showToast("error", "请输入任务名称");
+      store.showToast("error", t("wizard.errEmptyTaskName"));
       return;
     }
     if (trimmed.length > 32) {
-      store.showToast("error", "任务名称不能超过 32 个字符");
+      store.showToast("error", t("wizard.errTaskNameTooLong"));
       return;
     }
     step.set(3);
@@ -283,7 +284,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
 
   const handleSubmit = () => {
     if (!canCreateTask()) {
-      store.showToast("error", "请选择电脑文件路径与 NAS 文件路径");
+      store.showToast("error", t("wizard.errMissingPaths"));
       return;
     }
     const lowerNum = Math.max(1, Number.parseInt(sizeLowerVal(), 10) || 10);
@@ -328,7 +329,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
     }
   };
 
-  const renderStepPill = (num: 1 | 2 | 3, label: string) => (
+  const renderStepPill = (num: 1 | 2 | 3, getLabel: () => string) => (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       <View
         style={{
@@ -357,7 +358,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
           color: step() === num ? p().textPrimary : p().textMuted,
         }}
       >
-        {label}
+        {getLabel()}
       </Text>
     </View>
   );
@@ -408,7 +409,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
               color: p().textPrimary,
             }}
           >
-            {editing ? "任务设置" : "创建同步任务"}
+            {editing ? t("wizard.editTitle") : t("wizard.createTitle")}
           </Text>
           <View
             testID="close-task-wizard"
@@ -425,7 +426,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
           </View>
         </View>
 
-        {/* 3-Step Indicator Bar: ① 同步设备  >  ② 规则设置  >  ③ 同步路径 */}
+        {/* 3-Step Indicator Bar */}
         <View
           testID="wizard-stepper"
           style={{
@@ -438,14 +439,14 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
             justifyContent: "space-evenly",
           }}
         >
-          {renderStepPill(1, "同步设备")}
+          {renderStepPill(1, () => t("wizard.stepDevice"))}
           <Text style={{ fontSize: 12, color: p().textMuted }}>{">"}</Text>
-          {renderStepPill(2, "规则设置")}
+          {renderStepPill(2, () => t("wizard.stepRules"))}
           <Text style={{ fontSize: 12, color: p().textMuted }}>{">"}</Text>
-          {renderStepPill(3, "同步路径")}
+          {renderStepPill(3, () => t("wizard.stepPaths"))}
         </View>
 
-        {/* STEP 1: 同步设备 (Screenshot 100819.png) */}
+        {/* STEP 1: 同步设备 */}
         {step() === 1 ? (
           <View style={{ flex: 1, paddingHorizontal: 22, paddingTop: 20, paddingBottom: 18, justifyContent: "space-between" }}>
             <View style={{ flex: 1, gap: 14 }}>
@@ -456,7 +457,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                   color: p().textPrimary,
                 }}
               >
-                已连接 NAS
+                {t("wizard.connectedNas")}
               </Text>
               <Scroll style={{ flex: 1 }}>
                 <View style={{ gap: 10 }}>
@@ -550,7 +551,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                 }}
               >
                 <Text style={{ fontSize: 13, fontWeight: "600", color: p().primary }}>
-                  连接 NAS 设备
+                  {t("wizard.connectNasBtn")}
                 </Text>
               </View>
 
@@ -567,7 +568,9 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                     justifyContent: "center",
                   }}
                 >
-                  <Text style={{ fontSize: 13, color: p().textPrimary }}>取消</Text>
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                    {t("common.cancel")}
+                  </Text>
                 </View>
                 <View
                   testID="wizard-step1-next"
@@ -590,7 +593,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                       color: nasAccId() > 0 ? "#FFFFFF" : p().textMuted,
                     }}
                   >
-                    下一步
+                    {t("common.nextStep")}
                   </Text>
                 </View>
               </View>
@@ -615,13 +618,13 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
               <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
                 <Text
                   style={{
-                    width: 72,
+                    width: 84,
                     fontSize: 13,
                     fontWeight: "600",
                     color: p().textPrimary,
                   }}
                 >
-                  同步任务
+                  {t("wizard.taskNameLabel")}
                 </Text>
                 <View
                   style={{
@@ -641,7 +644,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                     <Input
                       testID="wizard-task-name-input"
                       value={taskName()}
-                      placeholder="请输入任务名称"
+                      placeholder={t("wizard.taskNamePlaceholder")}
                       onChange={(e) => taskName.set(e.value.slice(0, 32))}
                       style={{ fontSize: 13, color: p().textPrimary }}
                     />
@@ -655,18 +658,18 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                 </View>
               </View>
 
-              {/* Row 2: 同步模式 (3 cards: 双向同步 / 仅下载 / 仅上传) */}
+              {/* Row 2: 同步模式 */}
               <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 14 }}>
                 <Text
                   style={{
-                    width: 72,
+                    width: 84,
                     fontSize: 13,
                     fontWeight: "600",
                     color: p().textPrimary,
                     paddingTop: 6,
                   }}
                 >
-                  同步模式
+                  {t("wizard.syncModeLabel")}
                 </Text>
                 <View style={{ flex: 1, gap: 12 }}>
                   <View style={{ flexDirection: "row", gap: 12 }}>
@@ -702,7 +705,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                                 color: p().textPrimary,
                               }}
                             >
-                              {opt.title}
+                              {opt.getTitle()}
                             </Text>
                             <View
                               style={{
@@ -764,7 +767,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                           </Text>
                         </View>
                         <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                          按需同步
+                          {t("wizard.onDemandSync")}
                         </Text>
                       </View>
 
@@ -772,12 +775,17 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                         testID="wizard-on-demand-help-btn"
                         onPress={() => {
                           void openUrl(ON_DEMAND_HELP_URL).catch(() => {
-                            store.showToast("info", `请在浏览器打开：${ON_DEMAND_HELP_URL}`);
+                            store.showToast(
+                              "info",
+                              t("common.openInBrowser", {
+                                url: ON_DEMAND_HELP_URL,
+                              }),
+                            );
                           });
                         }}
                       >
                         <Text style={{ fontSize: 13, color: p().primary }}>
-                          更多说明
+                          {t("wizard.moreInfo")}
                         </Text>
                       </View>
                     </View>
@@ -804,7 +812,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                         </Text>
                       </View>
                       <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                        镜像同步
+                        {t("wizard.mirrorSync")}
                       </Text>
                     </View>
                   )}
@@ -835,7 +843,9 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                     justifyContent: "center",
                   }}
                 >
-                  <Text style={{ fontSize: 13, color: p().textPrimary }}>上一步</Text>
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                    {t("common.prevStep")}
+                  </Text>
                 </View>
               ) : (
                 <View />
@@ -854,7 +864,9 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                     justifyContent: "center",
                   }}
                 >
-                  <Text style={{ fontSize: 13, color: p().textPrimary }}>取消</Text>
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                    {t("common.cancel")}
+                  </Text>
                 </View>
                 <View
                   testID="wizard-step2-next"
@@ -869,7 +881,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                   }}
                 >
                   <Text style={{ fontSize: 13, fontWeight: "600", color: "#FFFFFF" }}>
-                    下一步
+                    {t("common.nextStep")}
                   </Text>
                 </View>
               </View>
@@ -877,7 +889,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
           </View>
         ) : null}
 
-        {/* STEP 3: 同步路径 (Screenshot 095526.png) */}
+        {/* STEP 3: 同步路径 */}
         {step() === 3 ? (
           <View
             testID="wizard-step-paths"
@@ -894,13 +906,13 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
               <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
                 <Text
                   style={{
-                    width: 90,
+                    width: 100,
                     fontSize: 13,
                     fontWeight: "600",
                     color: p().textPrimary,
                   }}
                 >
-                  电脑文件路径
+                  {t("wizard.pcPathLabel")}
                 </Text>
                 <View
                   testID="wizard-pick-pc-path"
@@ -927,7 +939,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                       numberOfLines: 1,
                     }}
                   >
-                    {pcPath() || "请选择电脑文件夹"}
+                    {pcPath() || t("wizard.pcPathPlaceholder")}
                   </Text>
                   <Text style={{ fontSize: 15, color: p().textMuted }}>📁</Text>
                 </View>
@@ -937,13 +949,13 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
               <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
                 <Text
                   style={{
-                    width: 90,
+                    width: 100,
                     fontSize: 13,
                     fontWeight: "600",
                     color: p().textPrimary,
                   }}
                 >
-                  NAS 文件路径
+                  {t("wizard.nasPathLabel")}
                 </Text>
                 <View
                   testID="wizard-pick-nas-path"
@@ -972,14 +984,14 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                   >
                     {nasPath()
                       ? formatNasDisplayPath(nasPath())
-                      : "请选择 NAS 文件夹"}
+                      : t("wizard.nasPathPlaceholder")}
                   </Text>
                   <Text style={{ fontSize: 15, color: p().textMuted }}>📁</Text>
                 </View>
               </View>
             </View>
 
-            {/* Step 3 Footer: 上一步 + 过滤规则 | 取消 + 创建 */}
+            {/* Step 3 Footer */}
             <View
               style={{
                 flexDirection: "row",
@@ -1002,7 +1014,9 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                     justifyContent: "center",
                   }}
                 >
-                  <Text style={{ fontSize: 13, color: p().textPrimary }}>上一步</Text>
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                    {t("common.prevStep")}
+                  </Text>
                 </View>
                 <View
                   testID="wizard-open-filter-btn"
@@ -1018,7 +1032,9 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                     justifyContent: "center",
                   }}
                 >
-                  <Text style={{ fontSize: 13, color: p().textPrimary }}>过滤规则</Text>
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                    {t("wizard.filterRulesBtn")}
+                  </Text>
                 </View>
               </View>
 
@@ -1035,7 +1051,9 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                     justifyContent: "center",
                   }}
                 >
-                  <Text style={{ fontSize: 13, color: p().textPrimary }}>取消</Text>
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                    {t("common.cancel")}
+                  </Text>
                 </View>
                 <View
                   testID="wizard-submit-btn"
@@ -1056,7 +1074,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                       color: canCreateTask() ? "#FFFFFF" : p().textMuted,
                     }}
                   >
-                    {editing ? "保存" : "创建"}
+                    {editing ? t("common.save") : t("common.create")}
                   </Text>
                 </View>
               </View>
@@ -1103,7 +1121,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
               }}
             >
               <Text style={{ fontSize: 15, fontWeight: "700", color: p().textPrimary }}>
-                选择文件夹
+                {t("wizard.nasPickerTitle")}
               </Text>
               <View
                 testID="close-nas-picker-modal"
@@ -1163,7 +1181,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                         remoteTab() === "mine" ? p().textPrimary : p().textSecondary,
                     }}
                   >
-                    我的文件
+                    {t("nasPath.myFiles")}
                   </Text>
                 </View>
 
@@ -1189,7 +1207,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                         remoteTab() === "team" ? p().textPrimary : p().textSecondary,
                     }}
                   >
-                    团队文件
+                    {t("nasPath.teamFiles")}
                   </Text>
                 </View>
               </View>
@@ -1230,7 +1248,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                       }}
                     >
                       <Text style={{ fontSize: 11, fontWeight: "600", color: p().primary }}>
-                        返回上级
+                        {t("wizard.goUp")}
                       </Text>
                     </View>
                   </View>
@@ -1240,11 +1258,11 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                   <View style={{ gap: 4 }}>
                     {remoteLoading() ? (
                       <Text style={{ fontSize: 12, color: p().textMuted, padding: 12 }}>
-                        正在加载 NAS 文件夹...
+                        {t("wizard.loadingNasFolders")}
                       </Text>
                     ) : remoteEntries().filter((e) => e.isDir).length === 0 ? (
                       <Text style={{ fontSize: 12, color: p().textMuted, padding: 12 }}>
-                        当前目录下暂无子文件夹
+                        {t("wizard.emptyNasFolders")}
                       </Text>
                     ) : (
                       remoteEntries()
@@ -1326,7 +1344,9 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                   justifyContent: "center",
                 }}
               >
-                <Text style={{ fontSize: 13, color: p().textPrimary }}>新建文件夹</Text>
+                <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                  {t("wizard.newFolderBtn")}
+                </Text>
               </View>
 
               <View style={{ flexDirection: "row", gap: 10 }}>
@@ -1342,7 +1362,9 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                     justifyContent: "center",
                   }}
                 >
-                  <Text style={{ fontSize: 13, color: p().textPrimary }}>取消</Text>
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                    {t("common.cancel")}
+                  </Text>
                 </View>
                 <View
                   testID="nas-picker-confirm-btn"
@@ -1369,7 +1391,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                       color: pendingNasSelection() ? "#FFFFFF" : p().textMuted,
                     }}
                   >
-                    选择
+                    {t("common.select")}
                   </Text>
                 </View>
               </View>
@@ -1414,7 +1436,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
               }}
             >
               <Text style={{ fontSize: 15, fontWeight: "700", color: p().textPrimary }}>
-                新建目录
+                {t("wizard.newFolderTitle")}
               </Text>
               <View
                 testID="close-new-folder-modal"
@@ -1434,7 +1456,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
             <View style={{ gap: 6 }}>
               <View style={{ flexDirection: "row", gap: 4 }}>
                 <Text style={{ fontSize: 12, fontWeight: "600", color: p().textPrimary }}>
-                  文件夹名称
+                  {t("wizard.folderNameLabel")}
                 </Text>
                 <Text style={{ fontSize: 12, color: p().danger }}>*</Text>
               </View>
@@ -1452,7 +1474,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                 <Input
                   testID="new-folder-name-input"
                   value={newFolderName()}
-                  placeholder="新建文件夹"
+                  placeholder={t("wizard.folderNamePlaceholder")}
                   onChange={(e) => newFolderName.set(e.value)}
                   style={{ fontSize: 13, color: p().textPrimary }}
                 />
@@ -1462,7 +1484,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
             {/* 文件夹位置 */}
             <View style={{ gap: 6 }}>
               <Text style={{ fontSize: 12, fontWeight: "600", color: p().textPrimary }}>
-                文件夹位置
+                {t("wizard.folderLocationLabel")}
               </Text>
               <View
                 style={{
@@ -1492,11 +1514,13 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                   >
                     {remoteBrowsePath()
                       ? formatNasDisplayPath(remoteBrowsePath())
-                      : "存储空间 1"}
+                      : t("wizard.defaultVolume")}
                   </Text>
                 </View>
                 <Text style={{ fontSize: 11, color: p().textMuted }}>
-                  {remoteTab() === "team" ? "团队文件" : "我的文件"}
+                  {remoteTab() === "team"
+                    ? t("nasPath.teamFiles")
+                    : t("nasPath.myFiles")}
                 </Text>
               </View>
             </View>
@@ -1515,7 +1539,9 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                   justifyContent: "center",
                 }}
               >
-                <Text style={{ fontSize: 13, color: p().textPrimary }}>取消</Text>
+                <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                  {t("common.cancel")}
+                </Text>
               </View>
               <View
                 testID="new-folder-confirm-btn"
@@ -1530,7 +1556,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                 }}
               >
                 <Text style={{ fontSize: 13, fontWeight: "600", color: "#FFFFFF" }}>
-                  确定
+                  {t("common.confirm")}
                 </Text>
               </View>
             </View>
@@ -1578,7 +1604,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
             >
               <View style={{ width: 26 }} />
               <Text style={{ fontSize: 15, fontWeight: "700", color: p().textPrimary }}>
-                过滤规则
+                {t("wizard.filterModalTitle")}
               </Text>
               <View
                 testID="close-filter-modal"
@@ -1594,7 +1620,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
               </View>
             </View>
 
-            {/* Tab Bar: 规则设置 | 选择性同步 */}
+            {/* Tab Bar */}
             <View
               style={{
                 flexDirection: "row",
@@ -1622,7 +1648,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                       filterTab() === "rules" ? p().textPrimary : p().textMuted,
                   }}
                 >
-                  规则设置
+                  {t("wizard.filterTabRules")}
                 </Text>
               </View>
 
@@ -1644,7 +1670,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                       filterTab() === "selective" ? p().textPrimary : p().textMuted,
                   }}
                 >
-                  选择性同步
+                  {t("wizard.filterTabSelective")}
                 </Text>
               </View>
             </View>
@@ -1653,7 +1679,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
             <View style={{ flex: 1, padding: 20, justifyContent: "space-between" }}>
               {filterTab() === "rules" ? (
                 <View style={{ gap: 16 }}>
-                  {/* 排除小于 [10] [KB v] 的文件 */}
+                  {/* 排除小于 */}
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                     <View
                       testID="filter-toggle-lower"
@@ -1680,7 +1706,9 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                           {draftEnableSizeLower() ? "✓" : ""}
                         </Text>
                       </View>
-                      <Text style={{ fontSize: 13, color: p().textPrimary }}>排除小于</Text>
+                      <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                        {t("wizard.excludeSmaller")}
+                      </Text>
                     </View>
 
                     <View
@@ -1727,10 +1755,12 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                       <Text style={{ fontSize: 10, color: p().textMuted }}>⌄</Text>
                     </View>
 
-                    <Text style={{ fontSize: 13, color: p().textPrimary }}>的文件</Text>
+                    <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                      {t("wizard.filesSuffix")}
+                    </Text>
                   </View>
 
-                  {/* 排除大于 [10] [GB v] 的文件 */}
+                  {/* 排除大于 */}
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                     <View
                       testID="filter-toggle-upper"
@@ -1757,7 +1787,9 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                           {draftEnableSizeUpper() ? "✓" : ""}
                         </Text>
                       </View>
-                      <Text style={{ fontSize: 13, color: p().textPrimary }}>排除大于</Text>
+                      <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                        {t("wizard.excludeLarger")}
+                      </Text>
                     </View>
 
                     <View
@@ -1804,7 +1836,9 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                       <Text style={{ fontSize: 10, color: p().textMuted }}>⌄</Text>
                     </View>
 
-                    <Text style={{ fontSize: 13, color: p().textPrimary }}>的文件</Text>
+                    <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                      {t("wizard.filesSuffix")}
+                    </Text>
                   </View>
 
                   {/* 排除前缀带 “.” 的隐藏文件和文件夹 */}
@@ -1834,7 +1868,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                       </Text>
                     </View>
                     <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                      排除前缀带 “.” 的隐藏文件和文件夹（如 .DS_Store）
+                      {t("wizard.excludeDotfiles")}
                     </Text>
                   </View>
 
@@ -1866,7 +1900,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                         </Text>
                       </View>
                       <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                        排除文件类型
+                        {t("wizard.excludeExtLabel")}
                       </Text>
                     </View>
 
@@ -1911,7 +1945,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                             <View
                               onPress={() =>
                                 draftIgnoreExtTags.set(
-                                  draftIgnoreExtTags().filter((t) => t !== tag),
+                                  draftIgnoreExtTags().filter((tagItem) => tagItem !== tag),
                                 )
                               }
                             >
@@ -1923,7 +1957,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                           <Input
                             testID="filter-ext-input"
                             value={draftExtInput()}
-                            placeholder="输入扩展名，逗号分隔"
+                            placeholder={t("wizard.excludeExtPlaceholder")}
                             onChange={(e) => {
                               if (e.value.includes(",")) {
                                 commitDraftExtInput(e.value);
@@ -1936,13 +1970,13 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                         </View>
                       </View>
                       <Text style={{ fontSize: 11, color: p().textMuted }}>
-                        请输入要过滤的文件扩展名。多个值用英文逗号 (,) 分隔，例如：jpg, dmg。tmp 和 temp 会始终由系统过滤。
+                        {t("wizard.excludeExtHint")}
                       </Text>
                     </View>
                   </View>
                 </View>
               ) : (
-                /* Tab 2: 选择性同步 (Screenshot 095846.png) */
+                /* Tab 2: 选择性同步 */
                 <View
                   testID="filter-selective-panel"
                   style={{
@@ -2004,13 +2038,15 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
 
                   {nasPath() ? (
                     <Text style={{ fontSize: 12, color: p().textMuted, marginLeft: 26 }}>
-                      {`同步根目录：${formatNasDisplayPath(nasPath())}`}
+                      {t("wizard.syncRootPrefix", {
+                        path: formatNasDisplayPath(nasPath()),
+                      })}
                     </Text>
                   ) : null}
                 </View>
               )}
 
-              {/* Sub-Modal C Footer: 取消 + 确定 */}
+              {/* Sub-Modal C Footer */}
               <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}>
                 <View
                   onPress={() => filterModalOpen.set(false)}
@@ -2024,7 +2060,9 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                     justifyContent: "center",
                   }}
                 >
-                  <Text style={{ fontSize: 13, color: p().textPrimary }}>取消</Text>
+                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
+                    {t("common.cancel")}
+                  </Text>
                 </View>
                 <View
                   testID="filter-modal-confirm-btn"
@@ -2039,7 +2077,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
                   }}
                 >
                   <Text style={{ fontSize: 13, fontWeight: "600", color: "#FFFFFF" }}>
-                    确定
+                    {t("common.confirm")}
                   </Text>
                 </View>
               </View>

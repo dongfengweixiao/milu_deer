@@ -1,4 +1,10 @@
 import { batch, signal, untracked, type Accessor } from "nsh";
+import {
+  applyLanguagePreference,
+  normalizeLanguageSetting,
+  t,
+  type LanguageSetting,
+} from "../i18n";
 import type {
   AppSettingsDto,
   BootstrapDto,
@@ -103,13 +109,14 @@ export interface SyncStore {
   clearLogs(): void;
   exportLogs(): void;
   updateSettings(next: AppSettingsDto): boolean;
+  setLanguage(language: LanguageSetting): void;
   toggleDarkMode(): void;
 }
 
 const DEFAULT_SETTINGS: AppSettingsDto = {
   autoStart: false,
   autoUpdate: false,
-  language: "zh-CN",
+  language: "system",
   darkMode: true,
   logSaveDay: 360,
   logSaveSize: 1_000_000,
@@ -194,6 +201,7 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
           if (!isSameSettings(settings(), d.settings)) {
             settings.set(d.settings);
           }
+          applyLanguagePreference(d.settings.language);
           if (darkMode() !== d.settings.darkMode) {
             darkMode.set(d.settings.darkMode);
           }
@@ -294,7 +302,7 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     },
     openCreateTaskWizard: (opts) => {
       if (accounts().length === 0) {
-        showToast("info", "请先连接一台飞牛 NAS 设备");
+        showToast("info", t("toast.connectNasFirst"));
         connectModalOpen.set(true);
         return;
       }
@@ -328,13 +336,19 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       const res = gateway.probeServer(address, preferHttps);
       busy.set(false);
       if (!res.ok || !res.data) {
-        showToast("error", res.error || "服务器检测失败");
+        showToast("error", res.error || t("toast.probeFailed"));
         return null;
       }
       probeResult.set(res.data);
+      const endpoint = `${res.data.host}:${res.data.port}`;
+      const probeToast = !res.data.reachable
+        ? t("toast.probeUnreachable", { endpoint })
+        : res.data.syncAppInstalled
+          ? t("toast.probeReady", { endpoint })
+          : t("toast.probeMissingApp", { endpoint });
       showToast(
         res.data.reachable && res.data.syncAppInstalled ? "success" : "info",
-        res.data.message,
+        probeToast,
       );
       return res.data;
     },
@@ -345,7 +359,7 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       const res = gateway.connectNas(address, username, password, preferHttps);
       busy.set(false);
       if (!res.ok || !res.data) {
-        showToast("error", res.error || "连接 NAS 失败");
+        showToast("error", res.error || t("toast.connectFailed"));
         return false;
       }
       refreshBootstrap();
@@ -354,11 +368,20 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       if (isRelogin) {
         showToast(
           "success",
-          `重新登录授权成功：${res.data.nasName} (${res.data.username})`,
+          t("toast.reloginSuccess", {
+            nasName: res.data.nasName,
+            username: res.data.username,
+          }),
         );
         return true;
       }
-      showToast("success", `登录授权成功：${res.data.nasName} (${res.data.username})`);
+      showToast(
+        "success",
+        t("toast.loginSuccess", {
+          nasName: res.data.nasName,
+          username: res.data.username,
+        }),
+      );
       // Entering task creation right after login skips Step 1 ("同步设备")
       editingTask.set(null);
       wizardSkipDeviceStep.set(true);
@@ -370,11 +393,11 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     deleteAccount: (accountId) => {
       const res = gateway.deleteAccount(accountId);
       if (!res.ok) {
-        showToast("error", res.error || "删除设备失败");
+        showToast("error", res.error || t("toast.deleteAccountFailed"));
         return;
       }
       refreshBootstrap();
-      showToast("success", "已删除 NAS 设备及关联任务");
+      showToast("success", t("toast.deleteAccountSuccess"));
     },
 
     discoverLanDevices: () => {
@@ -382,22 +405,22 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       const res = gateway.discoverLanDevices();
       busy.set(false);
       if (!res.ok || !res.data) {
-        showToast("error", res.error || "局域网扫描失败");
+        showToast("error", res.error || t("toast.discoverFailed"));
         return;
       }
       discoveredDevices.set(res.data);
       showToast(
         "info",
         res.data.length > 0
-          ? `发现 ${res.data.length} 台局域网飞牛设备`
-          : "未发现局域网内飞牛设备，可直接输入 IP 连接",
+          ? t("toast.discoverFoundCount", { count: String(res.data.length) })
+          : t("toast.discoverNone"),
       );
     },
 
     listRemoteDirs: (accountId, path, isTeam) => {
       const res = gateway.listRemoteDirs(accountId, path, isTeam);
       if (!res.ok || !res.data) {
-        showToast("error", res.error || "读取 NAS 目录失败");
+        showToast("error", res.error || t("toast.listRemoteFailed"));
         return [];
       }
       return res.data;
@@ -406,17 +429,17 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     createRemoteDir: (accountId, path) => {
       const res = gateway.createRemoteDir(accountId, path);
       if (!res.ok) {
-        showToast("error", res.error || "新建 NAS 目录失败");
+        showToast("error", res.error || t("toast.createRemoteDirFailed"));
         return false;
       }
-      showToast("success", `已在 NAS 上创建目录 ${path}`);
+      showToast("success", t("toast.createRemoteDirSuccess", { path }));
       return true;
     },
 
     listLocalDirs: (path) => {
       const res = gateway.listLocalDirs(path);
       if (!res.ok || !res.data) {
-        showToast("error", res.error || "读取本地目录失败");
+        showToast("error", res.error || t("toast.listLocalFailed"));
         return [];
       }
       return res.data;
@@ -425,7 +448,7 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     pickLocalFolder: (initialPath = "") => {
       const res = gateway.pickLocalFolder(initialPath);
       if (!res.ok) {
-        showToast("error", res.error || "打开本机文件夹选择器失败");
+        showToast("error", res.error || t("toast.pickLocalFailed"));
         return null;
       }
       return res.data?.path ?? null;
@@ -434,66 +457,69 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     createTask: (payload) => {
       const res = gateway.createTask(payload);
       if (!res.ok) {
-        showToast("error", res.error || "创建同步任务失败");
+        showToast("error", res.error || t("toast.createTaskFailed"));
         return false;
       }
       refreshBootstrap();
       taskWizardOpen.set(false);
-      showToast("success", `已创建同步任务「${payload.name}」`);
+      showToast("success", t("toast.createTaskSuccess", { name: payload.name }));
       return true;
     },
 
     updateTask: (payload) => {
       const res = gateway.updateTask(payload);
       if (!res.ok) {
-        showToast("error", res.error || "更新任务失败");
+        showToast("error", res.error || t("toast.updateTaskFailed"));
         return false;
       }
       refreshBootstrap();
       taskWizardOpen.set(false);
       editingTask.set(null);
-      showToast("success", `已保存任务「${payload.name}」设置`);
+      showToast("success", t("toast.updateTaskSuccess", { name: payload.name }));
       return true;
     },
 
     pauseTask: (taskId) => {
       const res = gateway.pauseTask(taskId);
       if (!res.ok) {
-        showToast("error", res.error || "暂停任务失败");
+        showToast("error", res.error || t("toast.pauseTaskFailed"));
         return;
       }
       refreshBootstrap();
-      showToast("info", "同步任务已暂停");
+      showToast("info", t("toast.pauseTaskSuccess"));
     },
 
     resumeTask: (taskId) => {
       const res = gateway.resumeTask(taskId);
       if (!res.ok) {
-        showToast("error", res.error || "继续任务失败");
+        showToast("error", res.error || t("toast.resumeTaskFailed"));
         return;
       }
       refreshBootstrap();
-      showToast("success", "同步任务已恢复");
+      showToast("success", t("toast.resumeTaskSuccess"));
     },
 
     toggleOpenCloud: (taskId, openCloud) => {
       const res = gateway.setOpenCloud(taskId, openCloud);
       if (!res.ok) {
-        showToast("error", res.error || "更新按需同步状态失败");
+        showToast("error", res.error || t("toast.toggleCloudFailed"));
         return;
       }
       refreshBootstrap();
-      showToast("success", openCloud ? "已开启按需同步" : "已关闭按需同步");
+      showToast(
+        "success",
+        openCloud ? t("toast.cloudEnabled") : t("toast.cloudDisabled"),
+      );
     },
 
     deleteTask: (taskId) => {
       const res = gateway.deleteTask(taskId);
       if (!res.ok) {
-        showToast("error", res.error || "删除任务失败");
+        showToast("error", res.error || t("toast.deleteTaskFailed"));
         return;
       }
       refreshBootstrap();
-      showToast("success", "已删除同步任务（已同步文件已保留）");
+      showToast("success", t("toast.deleteTaskSuccess"));
     },
 
     runSyncNow: (taskId) => {
@@ -502,18 +528,32 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       busy.set(false);
       if (!res.ok || !res.data) {
         refreshBootstrap();
-        showToast("error", res.error || "执行同步失败");
+        showToast("error", res.error || t("toast.syncFailed"));
         return null;
       }
       refreshBootstrap();
-      showToast("success", res.data.summary);
+      const report = res.data;
+      const hasActivity =
+        report.uploadedCount > 0 ||
+        report.downloadedCount > 0 ||
+        report.errorCount > 0;
+      showToast(
+        "success",
+        hasActivity
+          ? t("toast.syncSummary", {
+              uploaded: String(report.uploadedCount),
+              downloaded: String(report.downloadedCount),
+              errors: String(report.errorCount),
+            })
+          : t("toast.syncSummaryNoChanges"),
+      );
       return res.data;
     },
 
     queryLogs: (filter) => {
       const res = gateway.queryLogs(filter);
       if (!res.ok || !res.data) {
-        showToast("error", res.error || "查询日志失败");
+        showToast("error", res.error || t("toast.queryLogsFailed"));
         return;
       }
       logs.set(res.data);
@@ -522,32 +562,54 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     clearLogs: () => {
       const res = gateway.clearLogs();
       if (!res.ok) {
-        showToast("error", res.error || "清除日志失败");
+        showToast("error", res.error || t("toast.clearLogsFailed"));
         return;
       }
       logs.set([]);
-      showToast("success", "已清空所有同步日志");
+      showToast("success", t("toast.clearLogsSuccess"));
     },
 
     exportLogs: () => {
       const res = gateway.exportLogs();
       if (!res.ok || !res.data) {
-        showToast("error", res.error || "导出日志失败");
+        showToast("error", res.error || t("toast.exportLogsFailed"));
         return;
       }
-      showToast("success", `已导出日志至 ${res.data.path}`);
+      showToast(
+        "success",
+        t("toast.exportLogsSuccess", { path: res.data.path }),
+      );
     },
 
     updateSettings: (next) => {
-      const res = gateway.updateSettings(next);
+      const normalized = {
+        ...next,
+        language: normalizeLanguageSetting(next.language),
+      };
+      const res = gateway.updateSettings(normalized);
       if (!res.ok || !res.data) {
-        showToast("error", res.error || "保存设置失败");
+        showToast("error", res.error || t("toast.saveSettingsFailed"));
         return false;
       }
       settings.set(res.data);
       darkMode.set(res.data.darkMode);
-      showToast("success", "设置成功");
+      applyLanguagePreference(res.data.language);
+      showToast("success", t("toast.saveSettingsSuccess"));
       return true;
+    },
+
+    setLanguage: (language) => {
+      const normalized = normalizeLanguageSetting(language);
+      const cur = settings();
+      const next = { ...cur, language: normalized };
+      applyLanguagePreference(normalized);
+      const res = gateway.updateSettings(next);
+      if (res.ok && res.data) {
+        settings.set(res.data);
+        applyLanguagePreference(res.data.language);
+      } else {
+        settings.set(next);
+      }
     },
 
     toggleDarkMode: () => {
