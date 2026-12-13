@@ -1,4 +1,13 @@
-import { Image, Scroll, signal, Text, View, type Accessor } from "nsh";
+import {
+  Image,
+  Overlay,
+  Scroll,
+  signal,
+  Text,
+  View,
+  type Accessor,
+  type ViewRef,
+} from "nsh";
 import { Input, Switch } from "nsh/base";
 import { ASSETS } from "../assets";
 import type { SyncStore } from "../state/createSyncStore";
@@ -138,6 +147,8 @@ export function SettingsPage(props: SettingsPageProps) {
     initial.logSaveDay > 0 ? initial.logSaveDay : 360,
   );
   const openDropdown = signal<"count" | "day" | null>(null);
+  const countSelectRef = signal<ViewRef | null>(null);
+  const daySelectRef = signal<ViewRef | null>(null);
 
   const saveAll = () => {
     openDropdown.set(null);
@@ -303,7 +314,7 @@ export function SettingsPage(props: SettingsPageProps) {
             </Text>
 
             {/* Row 1: 日志保存数量 */}
-            <View style={{ gap: 6 }}>
+            <View>
               <View
                 style={{
                   flexDirection: "row",
@@ -334,6 +345,9 @@ export function SettingsPage(props: SettingsPageProps) {
                 </View>
 
                 <View
+                  ref={(node) => {
+                    countSelectRef.set(node);
+                  }}
                   testID="settings-log-count-select"
                   onPress={() => {
                     if (!logCountLimited()) return;
@@ -381,68 +395,88 @@ export function SettingsPage(props: SettingsPageProps) {
                 </View>
               </View>
 
-              {openDropdown() === "count" && logCountLimited() ? (
-                <View
-                  testID="settings-log-count-menu"
-                  style={{
-                    marginLeft: 126,
-                    width: 210,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: p().borderStrong,
-                    backgroundColor: p().surface,
-                    paddingVertical: 4,
+              <If when={openDropdown() === "count" && logCountLimited()}>
+                <Overlay
+                  anchor={countSelectRef()}
+                  placement="bottom"
+                  align="start"
+                  offset={4}
+                  margin={8}
+                  onPressOutside={() => {
+                    if (openDropdown() === "count") {
+                      openDropdown.set(null);
+                    }
+                  }}
+                  onCancel={() => {
+                    if (openDropdown() === "count") {
+                      openDropdown.set(null);
+                    }
                   }}
                 >
-                  {LOG_COUNT_OPTIONS.map((opt) => {
-                    const selected = logSaveSize() === opt.value;
-                    return (
-                      <View
-                        testID={`settings-log-count-opt-${opt.value}`}
-                        onPress={() => {
-                          logSaveSize.set(opt.value);
-                          openDropdown.set(null);
-                        }}
-                        style={{
-                          paddingHorizontal: 12,
-                          paddingVertical: 7,
-                          backgroundColor: selected
-                            ? p().primarySoft
-                            : "transparent",
-                          flexDirection: "row",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                        }}
-                      >
-                        <Text
+                  <View
+                    testID="settings-log-count-menu"
+                    style={{
+                      width: 210,
+                      borderRadius: 6,
+                      borderWidth: 1,
+                      borderColor: p().borderStrong,
+                      backgroundColor: p().surface,
+                      paddingVertical: 4,
+                      boxShadow: [
+                        { x: 0, y: 8, blur: 20, color: "rgba(0, 0, 0, 0.24)" },
+                      ],
+                    }}
+                  >
+                    {LOG_COUNT_OPTIONS.map((opt) => {
+                      const selected = logSaveSize() === opt.value;
+                      return (
+                        <View
+                          testID={`settings-log-count-opt-${opt.value}`}
+                          onPress={() => {
+                            logSaveSize.set(opt.value);
+                            openDropdown.set(null);
+                          }}
                           style={{
-                            fontSize: 13,
-                            fontWeight: selected ? "600" : "400",
-                            color: selected ? p().primary : p().textPrimary,
+                            paddingHorizontal: 12,
+                            paddingVertical: 7,
+                            backgroundColor: selected
+                              ? p().primarySoft
+                              : "transparent",
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
                           }}
                         >
-                          {opt.label}
-                        </Text>
-                        {selected ? (
                           <Text
                             style={{
-                              fontSize: 12,
-                              fontWeight: "700",
-                              color: p().primary,
+                              fontSize: 13,
+                              fontWeight: selected ? "600" : "400",
+                              color: selected ? p().primary : p().textPrimary,
                             }}
                           >
-                            ✓
+                            {opt.label}
                           </Text>
-                        ) : null}
-                      </View>
-                    );
-                  })}
-                </View>
-              ) : null}
+                          {selected ? (
+                            <Text
+                              style={{
+                                fontSize: 12,
+                                fontWeight: "700",
+                                color: p().primary,
+                              }}
+                            >
+                              ✓
+                            </Text>
+                          ) : null}
+                        </View>
+                      );
+                    })}
+                  </View>
+                </Overlay>
+              </If>
             </View>
 
             {/* Row 2: 日志保存时间 */}
-            <View style={{ gap: 6 }}>
+            <View>
               <View
                 style={{
                   flexDirection: "row",
@@ -473,6 +507,9 @@ export function SettingsPage(props: SettingsPageProps) {
                 </View>
 
                 <View
+                  ref={(node) => {
+                    daySelectRef.set(node);
+                  }}
                   testID="settings-log-day-select"
                   onPress={() => {
                     if (!logDayLimited()) return;
@@ -518,64 +555,84 @@ export function SettingsPage(props: SettingsPageProps) {
                 </View>
               </View>
 
-              {openDropdown() === "day" && logDayLimited() ? (
-                <View
-                  testID="settings-log-day-menu"
-                  style={{
-                    marginLeft: 126,
-                    width: 210,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: p().borderStrong,
-                    backgroundColor: p().surface,
-                    paddingVertical: 4,
+              <If when={openDropdown() === "day" && logDayLimited()}>
+                <Overlay
+                  anchor={daySelectRef()}
+                  placement="bottom"
+                  align="start"
+                  offset={4}
+                  margin={8}
+                  onPressOutside={() => {
+                    if (openDropdown() === "day") {
+                      openDropdown.set(null);
+                    }
+                  }}
+                  onCancel={() => {
+                    if (openDropdown() === "day") {
+                      openDropdown.set(null);
+                    }
                   }}
                 >
-                  {LOG_DAY_OPTIONS.map((opt) => {
-                    const selected = logSaveDay() === opt.value;
-                    return (
-                      <View
-                        testID={`settings-log-day-opt-${opt.value}`}
-                        onPress={() => {
-                          logSaveDay.set(opt.value);
-                          openDropdown.set(null);
-                        }}
-                        style={{
-                          paddingHorizontal: 12,
-                          paddingVertical: 7,
-                          backgroundColor: selected
-                            ? p().primarySoft
-                            : "transparent",
-                          flexDirection: "row",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                        }}
-                      >
-                        <Text
+                  <View
+                    testID="settings-log-day-menu"
+                    style={{
+                      width: 210,
+                      borderRadius: 6,
+                      borderWidth: 1,
+                      borderColor: p().borderStrong,
+                      backgroundColor: p().surface,
+                      paddingVertical: 4,
+                      boxShadow: [
+                        { x: 0, y: 8, blur: 20, color: "rgba(0, 0, 0, 0.24)" },
+                      ],
+                    }}
+                  >
+                    {LOG_DAY_OPTIONS.map((opt) => {
+                      const selected = logSaveDay() === opt.value;
+                      return (
+                        <View
+                          testID={`settings-log-day-opt-${opt.value}`}
+                          onPress={() => {
+                            logSaveDay.set(opt.value);
+                            openDropdown.set(null);
+                          }}
                           style={{
-                            fontSize: 13,
-                            fontWeight: selected ? "600" : "400",
-                            color: selected ? p().primary : p().textPrimary,
+                            paddingHorizontal: 12,
+                            paddingVertical: 7,
+                            backgroundColor: selected
+                              ? p().primarySoft
+                              : "transparent",
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
                           }}
                         >
-                          {opt.label}
-                        </Text>
-                        {selected ? (
                           <Text
                             style={{
-                              fontSize: 12,
-                              fontWeight: "700",
-                              color: p().primary,
+                              fontSize: 13,
+                              fontWeight: selected ? "600" : "400",
+                              color: selected ? p().primary : p().textPrimary,
                             }}
                           >
-                            ✓
+                            {opt.label}
                           </Text>
-                        ) : null}
-                      </View>
-                    );
-                  })}
-                </View>
-              ) : null}
+                          {selected ? (
+                            <Text
+                              style={{
+                                fontSize: 12,
+                                fontWeight: "700",
+                                color: p().primary,
+                              }}
+                            >
+                              ✓
+                            </Text>
+                          ) : null}
+                        </View>
+                      );
+                    })}
+                  </View>
+                </Overlay>
+              </If>
             </View>
           </View>
 

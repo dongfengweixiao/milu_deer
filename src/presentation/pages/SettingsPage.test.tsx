@@ -102,3 +102,53 @@ test("SettingsPage hides auto-update and check-update UI when update checking is
     "autoStart=true,autoUpdate=false,darkMode=true;uiDark=true",
   );
 });
+
+test("SettingsPage sync log retention dropdowns render in Overlay without changing card height", async () => {
+  const app = await open("./__fixtures__/SettingsPageHarness.tsx", {
+    platform: "windows",
+    width: 960,
+    height: 660,
+  });
+
+  const initialCard = app.layout("id:settings-log-rules-card");
+  const initialSpeedCard = app.layout("id:settings-speed-limit-card");
+  expect(initialCard).not.toBeNull();
+  expect(initialSpeedCard).not.toBeNull();
+
+  // 1) Open "日志保存数量" dropdown -> menu floats in Overlay, card height & sibling Y stay unchanged
+  await app.press("id:settings-log-count-select");
+  expect(app.shows("id:settings-log-count-menu")).toBe(true);
+  expect(app.layout("id:settings-log-count-menu")?.clipped).toBe(false);
+  expect(app.layout("id:settings-log-rules-card")?.height).toBe(initialCard!.height);
+  expect(app.layout("id:settings-speed-limit-card")?.y).toBe(initialSpeedCard!.y);
+
+  // Select "300 万条" -> closes menu and keeps card height unchanged
+  await app.press("id:settings-log-count-opt-3000000");
+  expect(app.shows("id:settings-log-count-menu")).toBe(false);
+  expect(app.layout("id:settings-log-rules-card")?.height).toBe(initialCard!.height);
+  expect(app.texts()).toContain("300 万条");
+
+  // 2) Open "日志保存时间" dropdown -> menu floats in Overlay, card height & sibling Y stay unchanged
+  await app.press("id:settings-log-day-select");
+  expect(app.shows("id:settings-log-day-menu")).toBe(true);
+  expect(app.layout("id:settings-log-day-menu")?.clipped).toBe(false);
+  expect(app.layout("id:settings-log-rules-card")?.height).toBe(initialCard!.height);
+  expect(app.layout("id:settings-speed-limit-card")?.y).toBe(initialSpeedCard!.y);
+
+  // Select "90 天" -> closes menu
+  await app.press("id:settings-log-day-opt-90");
+  expect(app.shows("id:settings-log-day-menu")).toBe(false);
+  expect(app.texts()).toContain("90 天");
+
+  // 3) Escape closes open dropdown cleanly
+  await app.press("id:settings-log-day-select");
+  expect(app.shows("id:settings-log-day-menu")).toBe(true);
+  await app.keyboard.press("escape");
+  expect(app.shows("id:settings-log-day-menu")).toBe(false);
+
+  // 4) Saving persists the selected log retention options
+  await app.press("id:btn-save-settings");
+  expect(app.accessibility("id:settings-log-rules-telemetry")?.label).toBe(
+    "logSaveSize=3000000,logSaveDay=90",
+  );
+});

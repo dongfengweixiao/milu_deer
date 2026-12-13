@@ -899,7 +899,7 @@ impl SyncController {
             .delete(task_id as u64)
         {
             Ok(()) => {
-                self.vfs_manager.unmount_task(task_id as u64);
+                self.vfs_manager.deactivate_task(task_id as u64, true);
                 ok_json(json!({ "deleted": task_id }))
             }
             Err(e) => err_json(e),
