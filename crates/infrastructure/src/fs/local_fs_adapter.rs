@@ -28,6 +28,24 @@ impl StdLocalFileSystem {
         Ok(hasher.finalize().to_hex().to_string())
     }
 
+    /// Resolves an optional initial path for the OS folder picker to an existing directory.
+    /// Returns the path itself when it is an existing directory, or its existing parent
+    /// directory when the user passed a file or not-yet-created leaf path.
+    fn resolve_initial_picker_dir(initial_path: Option<&str>) -> Option<PathBuf> {
+        let trimmed = initial_path?.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let candidate = Path::new(trimmed);
+        if candidate.is_dir() {
+            return Some(candidate.to_path_buf());
+        }
+        candidate
+            .parent()
+            .filter(|parent| parent.is_dir())
+            .map(Path::to_path_buf)
+    }
+
     fn walk_dir_recursive(
         root: &Path,
         current: &Path,
@@ -251,7 +269,19 @@ impl LocalFileSystem for StdLocalFileSystem {
                 Ok(Some(selected))
             }
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
+        {
+            let mut dialog = rfd::FileDialog::new().set_title("选择需要同步的本地文件夹");
+            if let Some(dir) = Self::resolve_initial_picker_dir(initial_path) {
+                dialog = dialog.set_directory(dir);
+            }
+            let selected = dialog
+                .pick_folder()
+                .map(|path| path.to_string_lossy().into_owned())
+                .filter(|path| !path.trim().is_empty());
+            Ok(selected)
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
         {
             let _ = initial_path;
             Ok(None)
@@ -408,4 +438,50 @@ pub fn load_env_prefill() -> Option<EnvPrefill> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::StdLocalFileSystem;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn resolve_initial_picker_dir_handles_existing_dir_parent_and_missing_paths() {
+        assert_eq!(StdLocalFileSystem::resolve_initial_picker_dir(None), None);
+        assert_eq!(
+            StdLocalFileSystem::resolve_initial_picker_dir(Some("   ")),
+            None
+        );
+
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!("milu_deer_picker_test_{stamp}"));
+        let nested = root.join("sub");
+        fs::create_dir_all(&nested).expect("create temp dirs");
+
+        let nested_str = nested.to_string_lossy().to_string();
+        assert_eq!(
+            StdLocalFileSystem::resolve_initial_picker_dir(Some(&nested_str)),
+            Some(nested.clone())
+        );
+
+        let missing_leaf = nested.join("not_created_yet");
+        let missing_leaf_str = missing_leaf.to_string_lossy().to_string();
+        assert_eq!(
+            StdLocalFileSystem::resolve_initial_picker_dir(Some(&missing_leaf_str)),
+            Some(nested.clone())
+        );
+
+        let completely_missing = root.join("no_such_parent").join("leaf");
+        let completely_missing_str = completely_missing.to_string_lossy().to_string();
+        assert_eq!(
+            StdLocalFileSystem::resolve_initial_picker_dir(Some(&completely_missing_str)),
+            None
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
 }
