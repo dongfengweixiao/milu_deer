@@ -6,9 +6,10 @@ test("supports 3-step onboarding or device-grouped tasks, wizard steps, sub-moda
     platform: "windows",
     width: 960,
     height: 660,
+    locale: "zh-CN",
   });
 
-  expect(app.texts()).toContain("Milu Deer");
+  expect(app.texts()).toContain("麋鹿");
   expect(app.texts()).toContain("同步任务");
   expect(app.texts()).toContain("同步日志");
   expect(app.texts()).toContain("设置");
@@ -140,10 +141,11 @@ test("supports 3-step onboarding or device-grouped tasks, wizard steps, sub-moda
   await app.press("id:settings-log-count-select");
   expect(app.texts()).toContain("300 万条");
   expect(app.texts()).toContain("500 万条");
+  await app.keyboard.press("escape");
   await app.press("id:settings-log-day-select");
   expect(app.texts()).toContain("30 天");
   expect(app.texts()).toContain("360 天");
-  await app.press("id:settings-log-day-select");
+  await app.keyboard.press("escape");
 });
 
 test("keeps app alive in system tray when main window closes and restores on reopen", async () => {

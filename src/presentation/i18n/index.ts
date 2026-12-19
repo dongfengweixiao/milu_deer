@@ -48,11 +48,15 @@ export function resolveEffectiveLocale(
 export function applyLanguagePreference(
   raw: string | null | undefined,
 ): SupportedLocale {
-  const effective = resolveEffectiveLocale(raw);
-  if (locale() !== effective) {
-    setLocale(effective);
+  const setting = normalizeLanguageSetting(raw);
+  if (setting === "system") {
+    setLocale(null);
+    return resolveSystemLocale();
   }
-  return effective;
+  if (locale() !== setting) {
+    setLocale(setting);
+  }
+  return setting;
 }
 
 export { availableLocales, setLocale, t };
