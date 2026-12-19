@@ -1,7 +1,7 @@
-import { Image, Text, View, type JSX } from "nsh";
+import { Image, keymap, Text, View, type JSX } from "nsh";
 import { Icon } from "nsh-icon";
 import { CirclePlus, FolderSync, ScrollText, Settings } from "nsh-icon-lucide";
-import { Button } from "nsh-longbridge";
+import { Button, Kbd, Tooltip } from "nsh-longbridge";
 import type { NavTab } from "../../adapters/syncGateway";
 import { ASSETS } from "../assets";
 import { t } from "../i18n";
@@ -13,11 +13,13 @@ export interface AppSidebarProps {
 
 const NAV_ITEMS: readonly {
   key: NavTab;
+  shortcut: string;
   getTitle: () => string;
   renderIcon: (active: boolean) => JSX.Element;
 }[] = [
   {
     key: "task",
+    shortcut: "mod+1",
     getTitle: () => t("nav.tasks"),
     renderIcon: (active) => (
       <Icon
@@ -29,6 +31,7 @@ const NAV_ITEMS: readonly {
   },
   {
     key: "log",
+    shortcut: "mod+2",
     getTitle: () => t("nav.logs"),
     renderIcon: (active) => (
       <Icon
@@ -40,6 +43,7 @@ const NAV_ITEMS: readonly {
   },
   {
     key: "setting",
+    shortcut: "mod+,",
     getTitle: () => t("nav.settings"),
     renderIcon: (active) => (
       <Icon
@@ -63,10 +67,7 @@ export function AppSidebar(props: AppSidebarProps) {
     >
       <View class="gap-4">
         <View class="flex-row items-center gap-2 px-4 py-0.5">
-          <Image
-            src={ASSETS.app.brandIcon}
-            class="w-6 h-6 rounded-md"
-          />
+          <Image src={ASSETS.app.brandIcon} class="w-6 h-6 rounded-md" />
           <Text
             testID="sidebar-brand-title"
             class="flex-1 text-foreground text-sm font-bold truncate"
@@ -84,6 +85,14 @@ export function AppSidebar(props: AppSidebarProps) {
                 variant={isActive() ? "default" : "ghost"}
                 size="md"
                 selected={isActive()}
+                tooltip={
+                  <Tooltip>
+                    <View class="flex-row items-center gap-2">
+                      <Text>{item.getTitle()}</Text>
+                      <Kbd>{keymap.label(item.shortcut)}</Kbd>
+                    </View>
+                  </Tooltip>
+                }
                 onPress={() => store.setActiveTab(item.key)}
                 class="w-full justify-start gap-2.5 px-2.5"
               >
@@ -108,6 +117,14 @@ export function AppSidebar(props: AppSidebarProps) {
           testID="sidebar-create-task-btn"
           variant="ghost"
           size="md"
+          tooltip={
+            <Tooltip>
+              <View class="flex-row items-center gap-2">
+                <Text>{t("nav.createTask")}</Text>
+                <Kbd>{keymap.label("mod+n")}</Kbd>
+              </View>
+            </Tooltip>
+          }
           onPress={() =>
             store.accounts().length > 0
               ? store.openCreateTaskWizard()

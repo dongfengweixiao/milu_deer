@@ -184,3 +184,46 @@ test("keeps app alive in system tray when main window closes and restores on reo
   await app.reopen();
   expect(app.window("main").state()?.visible).toBe(true);
 });
+
+test("supports desktop keyboard shortcuts and light/dark semantic token switching", async () => {
+  const app = await open(HARNESS, {
+    platform: "windows",
+    width: 960,
+    height: 660,
+    locale: "zh-CN",
+    host: { params: { mode: "connected" } },
+  });
+
+  // Start on Tasks tab in dark mode (mock default)
+  expect(app.shows("id:tasks-page")).toBe(true);
+  const darkBg = app.viewStyle("id:milu-shell-root")?.backgroundColor;
+  expect(darkBg).toBe("#171a1fff");
+
+  // mod+2 -> Logs tab, mod+3 -> Settings tab, mod+1 -> Tasks tab, mod+, -> Settings tab
+  await app.keyboard.press("mod+2");
+  expect(app.shows("id:logs-page")).toBe(true);
+
+  await app.keyboard.press("mod+3");
+  expect(app.shows("id:settings-page")).toBe(true);
+
+  // Toggle dark mode off -> root surface background switches to light semantic token
+  await app.press("id:settings-switch-dark-mode");
+  const lightBg = app.viewStyle("id:milu-shell-root")?.backgroundColor;
+  expect(lightBg).toBe("#ffffffff");
+
+  await app.keyboard.press("mod+1");
+  expect(app.shows("id:tasks-page")).toBe(true);
+
+  await app.keyboard.press("mod+,");
+  expect(app.shows("id:settings-page")).toBe(true);
+
+  // mod+f jumps to Logs tab
+  await app.keyboard.press("mod+f");
+  expect(app.shows("id:logs-page")).toBe(true);
+
+  // mod+n opens Task Wizard when an account is connected; Escape closes it
+  await app.keyboard.press("mod+n");
+  expect(app.shows("id:task-wizard-modal")).toBe(true);
+  await app.keyboard.press("escape");
+  await app.waitFor("id:task-wizard-modal", { state: "gone" });
+});

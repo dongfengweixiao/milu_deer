@@ -84,11 +84,11 @@ All motion uses `nsh-longbridge` built-in transitions or NSH native animations a
 
 ---
 
-## 6. Finishing Checklist (Updated in P3-1)
+## 6. Finishing Checklist (Verified in P3-1)
 
-- [ ] Light & dark mode verified across Tasks, Logs, Settings, Connect NAS modal, Task Wizard modal, and Tray Popup.
-- [ ] Zero raw hex / `rgba()` / `hsla()` colors in `src/presentation/` and `src/ui/`.
-- [ ] Zero Unicode/emoji icons and zero `setInterval` UI animations.
-- [ ] All icon-only controls, `Select`, `Switch`, `Checkbox`, and `TabsList` carry `accessibilityLabel`.
-- [ ] Desktop keyboard shortcuts (`mod+n`, `mod+,`, `mod+1/2/3`, `mod+f`) bound and documented via `Kbd` / `DropdownMenuShortcut`.
-- [ ] `nsh check`, `nsh test`, `cargo test --workspace --offline`, and `node scripts/check-locales.mjs` all pass.
+- [x] Light & dark semantic theme token switching verified (`#ffffff` / `#171a1f` canvas, cards, sidebar, overlays) via `setColorScheme` and headless style assertions across Tasks, Logs, Settings, Connect NAS modal, Task Wizard modal, and Tray Popup.
+- [x] Zero raw hex / `rgba()` / `hsla()` colors in `src/presentation/` and `src/ui/` (audited via static grep).
+- [x] Zero Unicode/emoji icons and zero `setInterval` UI animations (`nsh-icon-lucide` + `nsh-longbridge` `Spinner`/`Button loading`).
+- [x] All icon-only controls, `Select`, `Switch`, `Checkbox`, `RadioGroup`, `ToggleGroup`, `Stepper`, `Dialog`, and `TabsList` carry `accessibilityLabel` (and desktop `Tooltip`s on icon-only controls).
+- [x] Desktop keyboard shortcuts (`mod+n`, `mod+,`, `mod+1`, `mod+2`, `mod+3`, `mod+f`) bound via `keymap.bind` and surfaced with `Kbd` / `Tooltip` (`keymap.label(...)`), verified in `App.test.tsx`.
+- [x] `nsh check`, `nsh test`, `cargo test --workspace --offline`, and `node scripts/check-locales.mjs` all pass.

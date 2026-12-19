@@ -1,4 +1,4 @@
-import { View } from "nsh";
+import { keymap, View } from "nsh";
 import { Toaster } from "nsh-longbridge";
 import { createNativeSyncGateway } from "../../adapters/syncGateway";
 import { AppErrorBoundary } from "../../ui/AppErrorBoundary";
@@ -20,11 +20,38 @@ export interface HomePageProps {
 export function HomePage(props: HomePageProps = {}) {
   const store = props.store ?? createSyncStore(createNativeSyncGateway());
 
+  const modalOpen = () => store.connectModalOpen() || store.taskWizardOpen();
+
+  keymap.bind({
+    "mod+1": () => {
+      if (!modalOpen()) store.setActiveTab("task");
+    },
+    "mod+2": () => {
+      if (!modalOpen()) store.setActiveTab("log");
+    },
+    "mod+3": () => {
+      if (!modalOpen()) store.setActiveTab("setting");
+    },
+    "mod+,": () => {
+      if (!modalOpen()) store.setActiveTab("setting");
+    },
+    "mod+n": () => {
+      if (modalOpen()) return;
+      if (store.accounts().length > 0) {
+        store.openCreateTaskWizard();
+      } else {
+        store.openConnectModal();
+      }
+    },
+    "mod+f": () => {
+      if (!modalOpen() && store.activeTab() !== "log") {
+        store.setActiveTab("log");
+      }
+    },
+  });
+
   return (
-    <View
-      testID="milu-shell-root"
-      class="flex-1 flex-row bg-background"
-    >
+    <View testID="milu-shell-root" class="flex-1 flex-row bg-background">
       <AppSidebar store={store} />
 
       <View class="flex-1">

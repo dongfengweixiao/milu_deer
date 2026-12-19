@@ -1,4 +1,4 @@
-import { computed, Image, List, signal, Text, View } from "nsh";
+import { computed, Image, keymap, List, signal, Text, View } from "nsh";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,9 +16,14 @@ import {
   EmptyMedia,
   Icon as LongbridgeIcon,
   Input,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  Kbd,
   Select,
   ToggleGroup,
   ToggleGroupItem,
+  type InputRef,
   type SelectItem,
 } from "nsh-longbridge";
 import { PageHeader } from "../../ui/PageHeader";
@@ -42,6 +47,15 @@ export function LogsPage(props: LogsPageProps) {
   const filterStatus = signal<number | null>(null);
   const filterDays = signal<number | null>(null);
   const searchQuery = signal<string>("");
+  const searchInputRef = signal<InputRef | null>(null);
+
+  keymap.bind(
+    "mod+f",
+    () => {
+      searchInputRef()?.focus();
+    },
+    { when: "always" },
+  );
 
   const runQuery = () => {
     void store.queryLogs({
@@ -135,12 +149,14 @@ export function LogsPage(props: LogsPageProps) {
       {/* Filter Bar */}
       <View class="p-3 rounded-lg bg-card border border-border gap-2.5">
         <View class="flex-row gap-2 items-center">
-          <View class="flex-1">
+          <InputGroup size="sm" class="flex-1">
+            <InputGroupAddon align="inlineStart">
+              <LongbridgeIcon name="search" />
+            </InputGroupAddon>
             <Input
-              cleanable
-              inputTestID="input-search-logs"
+              ref={(node) => searchInputRef.set(node)}
+              testID="input-search-logs"
               role="search"
-              size="sm"
               value={searchQuery()}
               placeholder={t("logs.searchPlaceholder")}
               accessibilityLabel={t("logs.searchPlaceholder")}
@@ -149,7 +165,23 @@ export function LogsPage(props: LogsPageProps) {
                 runQuery();
               }}
             />
-          </View>
+            <InputGroupAddon align="inlineEnd">
+              {searchQuery().length > 0 ? (
+                <InputGroupButton
+                  testID="btn-clear-log-search"
+                  iconOnly
+                  icon="x"
+                  accessibilityLabel={t("common.cancel")}
+                  onPress={() => {
+                    searchQuery.set("");
+                    runQuery();
+                  }}
+                />
+              ) : (
+                <Kbd>{keymap.label("mod+f")}</Kbd>
+              )}
+            </InputGroupAddon>
+          </InputGroup>
 
           <ToggleGroup
             variant="outline"

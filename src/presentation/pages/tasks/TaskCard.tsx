@@ -38,6 +38,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   Icon as LongbridgeIcon,
+  Tooltip,
 } from "nsh-longbridge";
 import type { NasAccountDto, SyncTaskDto } from "../../../adapters/syncGateway";
 import { ASSETS, formatNasDisplayPath } from "../../assets";
@@ -144,6 +145,11 @@ export function TaskCard(props: TaskCardProps) {
             accessibilityLabel={
               isPaused() ? t("tasks.menu.syncNow") : t("taskStatus.paused")
             }
+            tooltip={
+              <Tooltip>
+                {isPaused() ? t("tasks.menu.syncNow") : t("taskStatus.paused")}
+              </Tooltip>
+            }
             onPress={() => {
               openMenuTaskId.set(null);
               if (isPaused()) {
@@ -177,6 +183,7 @@ export function TaskCard(props: TaskCardProps) {
                 iconOnly
                 icon="ellipsis"
                 accessibilityLabel={t("tasks.menu.taskSettings")}
+                tooltip={<Tooltip>{t("tasks.menu.taskSettings")}</Tooltip>}
                 class="rounded-full"
               />
             }

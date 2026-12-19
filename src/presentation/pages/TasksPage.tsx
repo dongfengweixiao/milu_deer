@@ -11,7 +11,7 @@ import {
 } from "nsh";
 import { Icon } from "nsh-icon";
 import { Pencil } from "nsh-icon-lucide";
-import { Button, Separator } from "nsh-longbridge";
+import { Button, Separator, Tooltip } from "nsh-longbridge";
 import type { NasAccountDto, SyncTaskDto } from "../../adapters/syncGateway";
 import { PageHeader } from "../../ui/PageHeader";
 import { ASSETS } from "../assets";
@@ -91,6 +91,7 @@ function DeviceGroupSection(props: DeviceGroupSectionProps) {
           size="xs"
           iconOnly
           accessibilityLabel={t("connect.title")}
+          tooltip={<Tooltip>{t("connect.title")}</Tooltip>}
           onPress={() => store.openConnectModal()}
         >
           <Icon icon={Pencil} size={12} class="text-muted-foreground" />
