@@ -1,9 +1,27 @@
 import { signal, Text, View, type Accessor } from "nsh";
-import { Input } from "nsh/base";
+import { Icon } from "nsh-icon";
+import {
+  ArrowDown,
+  ArrowLeftRight,
+  ArrowUp,
+  ChevronDown,
+  X,
+} from "nsh-icon-lucide";
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  DialogContent,
+  Input,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "nsh-longbridge";
 import type { SyncMode } from "../../../adapters/syncGateway";
 import { formatNasDisplayPath } from "../../assets";
 import { t } from "../../i18n";
-import { formatSyncModeLabel, getPalette } from "../../theme";
+import { formatSyncModeLabel } from "../../utils/format";
 
 export type SizeUnit = "KB" | "MB" | "GB";
 
@@ -53,7 +71,6 @@ export interface FilterRuleDraft {
 }
 
 export interface FilterRulesModalProps {
-  darkMode: Accessor<boolean>;
   mode: Accessor<SyncMode>;
   nasPath: Accessor<string>;
   initial: FilterRuleDraft;
@@ -62,8 +79,6 @@ export interface FilterRulesModalProps {
 }
 
 export function FilterRulesModal(props: FilterRulesModalProps) {
-  const p = () => getPalette(props.darkMode());
-
   const filterTab = signal<"rules" | "selective">("rules");
   const draftIgnoreDotfiles = signal<boolean>(props.initial.ignoreDotfiles);
   const draftEnableIgnoreExt = signal<boolean>(props.initial.enableIgnoreExt);
@@ -109,552 +124,283 @@ export function FilterRulesModal(props: FilterRulesModalProps) {
     });
   };
 
+  const modeIcon = () =>
+    props.mode() === "twoWay"
+      ? ArrowLeftRight
+      : props.mode() === "downloadOnly"
+        ? ArrowDown
+        : ArrowUp;
+
   return (
-    <View
-      testID="filter-rules-modal"
-      style={{
-        position: "absolute",
-        top: 0,
-        right: 0,
-        bottom: 0,
-        left: 0,
-        backgroundColor: "rgba(0, 0, 0, 0.45)",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 20,
+    <Dialog
+      open={true}
+      accessibilityLabel={t("wizard.filterModalTitle")}
+      onOpenChange={({ open }) => {
+        if (!open) props.onClose();
       }}
     >
-      <View
-        style={{
-          width: 620,
-          height: 450,
-          backgroundColor: p().surface,
-          borderRadius: 10,
-          borderWidth: 1,
-          borderColor: p().borderStrong,
-          overflow: "hidden",
-          flexDirection: "column",
-        }}
+      <DialogContent
+        showCloseButton={false}
+        class="p-0 gap-0 overflow-hidden max-w-none w-auto"
       >
         <View
-          style={{
-            height: 46,
-            paddingHorizontal: 16,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
+          testID="filter-rules-modal"
+          class="w-[620px] h-[450px] bg-card overflow-hidden flex-col"
         >
-          <View style={{ width: 26 }} />
-          <Text
-            style={{ fontSize: 15, fontWeight: "700", color: p().textPrimary }}
-          >
-            {t("wizard.filterModalTitle")}
-          </Text>
-          <View
-            testID="close-filter-modal"
-            onPress={props.onClose}
-            style={{
-              width: 26,
-              height: 26,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text style={{ fontSize: 16, color: p().textSecondary }}>×</Text>
-          </View>
-        </View>
-
-        <View
-          style={{
-            flexDirection: "row",
-            gap: 24,
-            paddingHorizontal: 20,
-            borderBottomWidth: 1,
-            borderBottomColor: p().border,
-          }}
-        >
-          <View
-            testID="filter-tab-rules"
-            onPress={() => filterTab.set("rules")}
-            style={{
-              paddingVertical: 10,
-              borderBottomWidth: 2,
-              borderBottomColor:
-                filterTab() === "rules" ? p().primary : "transparent",
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 13,
-                fontWeight: filterTab() === "rules" ? "700" : "500",
-                color:
-                  filterTab() === "rules" ? p().textPrimary : p().textMuted,
-              }}
-            >
-              {t("wizard.filterTabRules")}
+          <View class="h-12 px-4 flex-row items-center justify-between">
+            <View class="w-7" />
+            <Text class="text-sm font-bold text-foreground">
+              {t("wizard.filterModalTitle")}
             </Text>
-          </View>
-
-          <View
-            testID="filter-tab-selective"
-            onPress={() => filterTab.set("selective")}
-            style={{
-              paddingVertical: 10,
-              borderBottomWidth: 2,
-              borderBottomColor:
-                filterTab() === "selective" ? p().primary : "transparent",
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 13,
-                fontWeight: filterTab() === "selective" ? "700" : "500",
-                color:
-                  filterTab() === "selective" ? p().textPrimary : p().textMuted,
-              }}
+            <Button
+              testID="close-filter-modal"
+              variant="ghost"
+              size="xs"
+              iconOnly
+              accessibilityLabel={t("common.cancel")}
+              onPress={props.onClose}
             >
-              {t("wizard.filterTabSelective")}
-            </Text>
+              <Icon icon={X} size={15} class="text-muted-foreground" />
+            </Button>
           </View>
-        </View>
 
-        <View style={{ flex: 1, padding: 20, justifyContent: "space-between" }}>
-          {filterTab() === "rules" ? (
-            <View style={{ gap: 16 }}>
-              <View
-                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+          <Tabs
+            value={filterTab()}
+            onChange={({ value }) =>
+              filterTab.set(value === "selective" ? "selective" : "rules")
+            }
+            class="flex-1 flex-col"
+          >
+            <View class="px-5 border-b border-border">
+              <TabsList
+                variant="line"
+                accessibilityLabel={t("wizard.filterModalTitle")}
               >
-                <View
-                  testID="filter-toggle-lower"
-                  onPress={() =>
-                    draftEnableSizeLower.set(!draftEnableSizeLower())
-                  }
-                  style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-                >
-                  <View
-                    style={{
-                      width: 16,
-                      height: 16,
-                      borderRadius: 4,
-                      borderWidth: 1,
-                      borderColor: draftEnableSizeLower()
-                        ? p().primary
-                        : p().borderStrong,
-                      backgroundColor: draftEnableSizeLower()
-                        ? p().primary
-                        : "transparent",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
-                      {draftEnableSizeLower() ? "✓" : ""}
-                    </Text>
-                  </View>
-                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                    {t("wizard.excludeSmaller")}
-                  </Text>
-                </View>
+                <TabsTrigger testID="filter-tab-rules" value="rules">
+                  {t("wizard.filterTabRules")}
+                </TabsTrigger>
+                <TabsTrigger testID="filter-tab-selective" value="selective">
+                  {t("wizard.filterTabSelective")}
+                </TabsTrigger>
+              </TabsList>
+            </View>
 
-                <View
-                  style={{
-                    width: 108,
-                    height: 34,
-                    paddingHorizontal: 10,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: p().borderStrong,
-                    backgroundColor: p().surfaceAlt,
-                    justifyContent: "center",
-                  }}
-                >
+            <View class="flex-1 p-5 justify-between">
+              <TabsContent value="rules" class="gap-4">
+                <View class="flex-row items-center gap-2.5">
+                  <Checkbox
+                    testID="filter-toggle-lower"
+                    checked={draftEnableSizeLower()}
+                    onChange={({ checked }) =>
+                      draftEnableSizeLower.set(checked)
+                    }
+                  >
+                    {t("wizard.excludeSmaller")}
+                  </Checkbox>
+
                   <Input
+                    class="w-28"
+                    size="sm"
                     value={draftSizeLowerVal()}
                     placeholder="10"
-                    onChange={(e) => draftSizeLowerVal.set(e.value)}
-                    style={{ fontSize: 13, color: p().textPrimary }}
+                    accessibilityLabel={t("wizard.excludeSmaller")}
+                    onChange={({ value }) => draftSizeLowerVal.set(value)}
                   />
-                </View>
 
-                <View
-                  testID="filter-lower-unit-btn"
-                  onPress={() =>
-                    draftSizeLowerUnit.set(nextSizeUnit(draftSizeLowerUnit()))
-                  }
-                  style={{
-                    width: 66,
-                    height: 34,
-                    paddingHorizontal: 10,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: p().borderStrong,
-                    backgroundColor: p().surfaceAlt,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                  }}
-                >
-                  <Text style={{ fontSize: 12, color: p().textSecondary }}>
-                    {draftSizeLowerUnit()}
-                  </Text>
-                  <Text style={{ fontSize: 10, color: p().textMuted }}>⌄</Text>
-                </View>
-
-                <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                  {t("wizard.filesSuffix")}
-                </Text>
-              </View>
-
-              <View
-                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
-              >
-                <View
-                  testID="filter-toggle-upper"
-                  onPress={() =>
-                    draftEnableSizeUpper.set(!draftEnableSizeUpper())
-                  }
-                  style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-                >
-                  <View
-                    style={{
-                      width: 16,
-                      height: 16,
-                      borderRadius: 4,
-                      borderWidth: 1,
-                      borderColor: draftEnableSizeUpper()
-                        ? p().primary
-                        : p().borderStrong,
-                      backgroundColor: draftEnableSizeUpper()
-                        ? p().primary
-                        : "transparent",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
+                  <Button
+                    testID="filter-lower-unit-btn"
+                    variant="outline"
+                    size="sm"
+                    class="w-16 justify-between px-2.5"
+                    onPress={() =>
+                      draftSizeLowerUnit.set(nextSizeUnit(draftSizeLowerUnit()))
+                    }
                   >
-                    <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
-                      {draftEnableSizeUpper() ? "✓" : ""}
+                    <Text class="text-xs text-foreground">
+                      {draftSizeLowerUnit()}
                     </Text>
-                  </View>
-                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                    {t("wizard.excludeLarger")}
+                    <Icon
+                      icon={ChevronDown}
+                      size={12}
+                      class="text-muted-foreground"
+                    />
+                  </Button>
+
+                  <Text class="text-sm text-foreground">
+                    {t("wizard.filesSuffix")}
                   </Text>
                 </View>
 
-                <View
-                  style={{
-                    width: 108,
-                    height: 34,
-                    paddingHorizontal: 10,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: p().borderStrong,
-                    backgroundColor: p().surfaceAlt,
-                    justifyContent: "center",
-                  }}
-                >
+                <View class="flex-row items-center gap-2.5">
+                  <Checkbox
+                    testID="filter-toggle-upper"
+                    checked={draftEnableSizeUpper()}
+                    onChange={({ checked }) =>
+                      draftEnableSizeUpper.set(checked)
+                    }
+                  >
+                    {t("wizard.excludeLarger")}
+                  </Checkbox>
+
                   <Input
+                    class="w-28"
+                    size="sm"
                     value={draftSizeUpperVal()}
                     placeholder="10"
-                    onChange={(e) => draftSizeUpperVal.set(e.value)}
-                    style={{ fontSize: 13, color: p().textPrimary }}
+                    accessibilityLabel={t("wizard.excludeLarger")}
+                    onChange={({ value }) => draftSizeUpperVal.set(value)}
                   />
-                </View>
 
-                <View
-                  testID="filter-upper-unit-btn"
-                  onPress={() =>
-                    draftSizeUpperUnit.set(nextSizeUnit(draftSizeUpperUnit()))
-                  }
-                  style={{
-                    width: 66,
-                    height: 34,
-                    paddingHorizontal: 10,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: p().borderStrong,
-                    backgroundColor: p().surfaceAlt,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                  }}
-                >
-                  <Text style={{ fontSize: 12, color: p().textSecondary }}>
-                    {draftSizeUpperUnit()}
-                  </Text>
-                  <Text style={{ fontSize: 10, color: p().textMuted }}>⌄</Text>
-                </View>
-
-                <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                  {t("wizard.filesSuffix")}
-                </Text>
-              </View>
-
-              <View
-                testID="filter-toggle-dotfiles"
-                onPress={() => draftIgnoreDotfiles.set(!draftIgnoreDotfiles())}
-                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-              >
-                <View
-                  style={{
-                    width: 16,
-                    height: 16,
-                    borderRadius: 4,
-                    borderWidth: 1,
-                    borderColor: draftIgnoreDotfiles()
-                      ? p().primary
-                      : p().borderStrong,
-                    backgroundColor: draftIgnoreDotfiles()
-                      ? p().primary
-                      : "transparent",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
-                    {draftIgnoreDotfiles() ? "✓" : ""}
-                  </Text>
-                </View>
-                <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                  {t("wizard.excludeDotfiles")}
-                </Text>
-              </View>
-
-              <View style={{ gap: 8 }}>
-                <View
-                  testID="filter-toggle-ext"
-                  onPress={() =>
-                    draftEnableIgnoreExt.set(!draftEnableIgnoreExt())
-                  }
-                  style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-                >
-                  <View
-                    style={{
-                      width: 16,
-                      height: 16,
-                      borderRadius: 4,
-                      borderWidth: 1,
-                      borderColor: draftEnableIgnoreExt()
-                        ? p().primary
-                        : p().borderStrong,
-                      backgroundColor: draftEnableIgnoreExt()
-                        ? p().primary
-                        : "transparent",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
+                  <Button
+                    testID="filter-upper-unit-btn"
+                    variant="outline"
+                    size="sm"
+                    class="w-16 justify-between px-2.5"
+                    onPress={() =>
+                      draftSizeUpperUnit.set(nextSizeUnit(draftSizeUpperUnit()))
+                    }
                   >
-                    <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
-                      {draftEnableIgnoreExt() ? "✓" : ""}
+                    <Text class="text-xs text-foreground">
+                      {draftSizeUpperUnit()}
+                    </Text>
+                    <Icon
+                      icon={ChevronDown}
+                      size={12}
+                      class="text-muted-foreground"
+                    />
+                  </Button>
+
+                  <Text class="text-sm text-foreground">
+                    {t("wizard.filesSuffix")}
+                  </Text>
+                </View>
+
+                <Checkbox
+                  testID="filter-toggle-dotfiles"
+                  checked={draftIgnoreDotfiles()}
+                  onChange={({ checked }) => draftIgnoreDotfiles.set(checked)}
+                >
+                  {t("wizard.excludeDotfiles")}
+                </Checkbox>
+
+                <View class="gap-2">
+                  <Checkbox
+                    testID="filter-toggle-ext"
+                    checked={draftEnableIgnoreExt()}
+                    onChange={({ checked }) =>
+                      draftEnableIgnoreExt.set(checked)
+                    }
+                  >
+                    {t("wizard.excludeExtLabel")}
+                  </Checkbox>
+
+                  <View class="ml-6 gap-2">
+                    <View class="min-h-10 px-2 py-1.5 rounded-md border border-input bg-muted flex-row flex-wrap items-center gap-1.5">
+                      {draftIgnoreExtTags().map((tag) => (
+                        <View class="flex-row items-center gap-1 px-2 py-0.5 rounded-sm bg-card border border-border">
+                          <Text class="text-xs text-foreground">{tag}</Text>
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            iconOnly
+                            accessibilityLabel={tag}
+                            onPress={() =>
+                              draftIgnoreExtTags.set(
+                                draftIgnoreExtTags().filter(
+                                  (tagItem) => tagItem !== tag,
+                                ),
+                              )
+                            }
+                            class="w-4 h-4 p-0"
+                          >
+                            <Icon
+                              icon={X}
+                              size={10}
+                              class="text-muted-foreground"
+                            />
+                          </Button>
+                        </View>
+                      ))}
+                      <View class="min-w-24 flex-1">
+                        <Input
+                          testID="filter-ext-input"
+                          variant="unstyled"
+                          size="xs"
+                          value={draftExtInput()}
+                          placeholder={t("wizard.excludeExtPlaceholder")}
+                          accessibilityLabel={t("wizard.excludeExtLabel")}
+                          onChange={({ value }) => {
+                            if (value.includes(",")) {
+                              commitDraftExtInput(value);
+                            } else {
+                              draftExtInput.set(value);
+                            }
+                          }}
+                        />
+                      </View>
+                    </View>
+                    <Text class="text-xs text-muted-foreground">
+                      {t("wizard.excludeExtHint")}
                     </Text>
                   </View>
-                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                    {t("wizard.excludeExtLabel")}
-                  </Text>
                 </View>
+              </TabsContent>
 
-                <View style={{ marginLeft: 24, gap: 8 }}>
-                  <View
-                    style={{
-                      minHeight: 38,
-                      paddingHorizontal: 8,
-                      paddingVertical: 6,
-                      borderRadius: 6,
-                      borderWidth: 1,
-                      borderColor: p().borderStrong,
-                      backgroundColor: p().surfaceAlt,
-                      flexDirection: "row",
-                      flexWrap: "wrap",
-                      alignItems: "center",
-                      gap: 6,
-                    }}
-                  >
-                    {draftIgnoreExtTags().map((tag) => (
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          gap: 6,
-                          paddingHorizontal: 8,
-                          paddingVertical: 3,
-                          borderRadius: 4,
-                          backgroundColor: p().surface,
-                          borderWidth: 1,
-                          borderColor: p().border,
-                        }}
-                      >
-                        <Text style={{ fontSize: 12, color: p().textPrimary }}>
-                          {tag}
-                        </Text>
-                        <View
-                          onPress={() =>
-                            draftIgnoreExtTags.set(
-                              draftIgnoreExtTags().filter(
-                                (tagItem) => tagItem !== tag,
-                              ),
-                            )
-                          }
-                        >
-                          <Text style={{ fontSize: 11, color: p().textMuted }}>
-                            ×
-                          </Text>
-                        </View>
-                      </View>
-                    ))}
-                    <View style={{ minWidth: 100, flex: 1 }}>
-                      <Input
-                        testID="filter-ext-input"
-                        value={draftExtInput()}
-                        placeholder={t("wizard.excludeExtPlaceholder")}
-                        onChange={(e) => {
-                          if (e.value.includes(",")) {
-                            commitDraftExtInput(e.value);
-                          } else {
-                            draftExtInput.set(e.value);
-                          }
-                        }}
-                        style={{ fontSize: 12, color: p().textPrimary }}
+              <TabsContent value="selective" class="flex-1">
+                <View
+                  testID="filter-selective-panel"
+                  class="flex-1 rounded-lg border border-border bg-muted p-4 mb-3.5 gap-3"
+                >
+                  <View class="flex-row items-center gap-2.5">
+                    <Checkbox
+                      checked={draftSelectiveEnabled()}
+                      accessibilityLabel={formatSyncModeLabel(props.mode())}
+                      onChange={({ checked }) =>
+                        draftSelectiveEnabled.set(checked)
+                      }
+                    />
+                    <View class="w-6 h-6 rounded-full bg-primary items-center justify-center">
+                      <Icon
+                        icon={modeIcon()}
+                        size={13}
+                        class="text-primary-foreground"
                       />
                     </View>
+                    <Text
+                      testID="selective-sync-mode-label"
+                      class="text-sm font-semibold text-foreground"
+                    >
+                      {formatSyncModeLabel(props.mode())}
+                    </Text>
                   </View>
-                  <Text style={{ fontSize: 11, color: p().textMuted }}>
-                    {t("wizard.excludeExtHint")}
-                  </Text>
+
+                  {props.nasPath() ? (
+                    <Text class="text-xs text-muted-foreground ml-7">
+                      {t("wizard.syncRootPrefix", {
+                        path: formatNasDisplayPath(props.nasPath()),
+                      })}
+                    </Text>
+                  ) : null}
                 </View>
+              </TabsContent>
+
+              <View class="flex-row justify-end gap-2.5">
+                <Button variant="outline" size="md" onPress={props.onClose}>
+                  {t("common.cancel")}
+                </Button>
+                <Button
+                  testID="filter-modal-confirm-btn"
+                  variant="default"
+                  size="md"
+                  onPress={handleConfirm}
+                >
+                  {t("common.confirm")}
+                </Button>
               </View>
             </View>
-          ) : (
-            <View
-              testID="filter-selective-panel"
-              style={{
-                flex: 1,
-                borderRadius: 8,
-                borderWidth: 1,
-                borderColor: p().border,
-                backgroundColor: p().surfaceAlt,
-                padding: 18,
-                marginBottom: 14,
-                gap: 12,
-              }}
-            >
-              <View
-                onPress={() =>
-                  draftSelectiveEnabled.set(!draftSelectiveEnabled())
-                }
-                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
-              >
-                <View
-                  style={{
-                    width: 16,
-                    height: 16,
-                    borderRadius: 4,
-                    borderWidth: 1,
-                    borderColor: draftSelectiveEnabled()
-                      ? p().primary
-                      : p().borderStrong,
-                    backgroundColor: draftSelectiveEnabled()
-                      ? p().primary
-                      : "transparent",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
-                    {draftSelectiveEnabled() ? "✓" : ""}
-                  </Text>
-                </View>
-                <View
-                  style={{
-                    width: 24,
-                    height: 24,
-                    borderRadius: 12,
-                    backgroundColor: p().primary,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "700",
-                      color: "#FFFFFF",
-                    }}
-                  >
-                    {props.mode() === "twoWay"
-                      ? "⇄"
-                      : props.mode() === "downloadOnly"
-                        ? "↓"
-                        : "↑"}
-                  </Text>
-                </View>
-                <Text
-                  testID="selective-sync-mode-label"
-                  style={{
-                    fontSize: 14,
-                    fontWeight: "600",
-                    color: p().textPrimary,
-                  }}
-                >
-                  {formatSyncModeLabel(props.mode())}
-                </Text>
-              </View>
-
-              {props.nasPath() ? (
-                <Text
-                  style={{
-                    fontSize: 12,
-                    color: p().textMuted,
-                    marginLeft: 26,
-                  }}
-                >
-                  {t("wizard.syncRootPrefix", {
-                    path: formatNasDisplayPath(props.nasPath()),
-                  })}
-                </Text>
-              ) : null}
-            </View>
-          )}
-
-          <View
-            style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}
-          >
-            <View
-              onPress={props.onClose}
-              style={{
-                minWidth: 76,
-                height: 36,
-                borderRadius: 6,
-                borderWidth: 1,
-                borderColor: p().borderStrong,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                {t("common.cancel")}
-              </Text>
-            </View>
-            <View
-              testID="filter-modal-confirm-btn"
-              onPress={handleConfirm}
-              style={{
-                minWidth: 76,
-                height: 36,
-                borderRadius: 6,
-                backgroundColor: p().primary,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Text
-                style={{ fontSize: 13, fontWeight: "600", color: "#FFFFFF" }}
-              >
-                {t("common.confirm")}
-              </Text>
-            </View>
-          </View>
+          </Tabs>
         </View>
-      </View>
-    </View>
+      </DialogContent>
+    </Dialog>
   );
 }

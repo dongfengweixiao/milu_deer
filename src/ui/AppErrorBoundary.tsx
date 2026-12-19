@@ -5,7 +5,7 @@ import { Button } from "nsh-longbridge";
 import { t } from "../presentation/i18n";
 
 export interface AppErrorBoundaryProps {
-  children?: JSX.Element;
+  children: () => JSX.Element;
 }
 
 export function AppErrorBoundary(props: AppErrorBoundaryProps) {
@@ -35,7 +35,7 @@ export function AppErrorBoundary(props: AppErrorBoundaryProps) {
         </View>
       )}
     >
-      {props.children}
+      <View class="flex-1">{props.children()}</View>
     </ErrorBoundary>
   );
 }

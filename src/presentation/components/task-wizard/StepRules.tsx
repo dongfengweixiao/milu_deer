@@ -1,9 +1,19 @@
 import { Image, openUrl, Text, View, type Accessor } from "nsh";
-import { Input } from "nsh/base";
+import { Icon } from "nsh-icon";
+import { ExternalLink } from "nsh-icon-lucide";
+import {
+  Button,
+  Checkbox,
+  Input,
+  InputGroup,
+  InputGroupAddon,
+  RadioGroup,
+  RadioGroupItem,
+  Separator,
+} from "nsh-longbridge";
 import type { SyncMode } from "../../../adapters/syncGateway";
 import { getSyncModeImage } from "../../assets";
 import { t } from "../../i18n";
-import { getPalette } from "../../theme";
 
 const ON_DEMAND_HELP_URL =
   "https://help.fnnas.com/articles/v1/sync/on-demand-sync";
@@ -42,8 +52,8 @@ export interface StepRulesProps {
   openMirror: Accessor<boolean>;
   onTaskNameChange: (val: string) => void;
   onModeChange: (val: SyncMode) => void;
-  onToggleCloud: () => void;
-  onToggleMirror: () => void;
+  onToggleCloud: (checked: boolean) => void;
+  onToggleMirror: (checked: boolean) => void;
   onShowToast: (type: "info" | "success" | "error", text: string) => void;
   onPrev: () => void;
   onCancel: () => void;
@@ -51,8 +61,6 @@ export interface StepRulesProps {
 }
 
 export function StepRules(props: StepRulesProps) {
-  const p = () => getPalette(props.darkMode());
-
   const currentModeDesc = () => {
     const spec =
       MODE_OPTIONS.find((m) => m.mode === props.mode()) ?? MODE_OPTIONS[0];
@@ -65,187 +73,109 @@ export function StepRules(props: StepRulesProps) {
   return (
     <View
       testID="wizard-step-rules"
-      style={{
-        flex: 1,
-        paddingHorizontal: 22,
-        paddingTop: 20,
-        paddingBottom: 18,
-        justifyContent: "space-between",
-      }}
+      class="flex-1 px-5 pt-5 pb-4 justify-between"
     >
-      <View style={{ gap: 18 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          <Text
-            style={{
-              width: 84,
-              fontSize: 13,
-              fontWeight: "600",
-              color: p().textPrimary,
-            }}
-          >
+      <View class="gap-4">
+        {/* Task Name Row */}
+        <View class="flex-row items-center gap-3.5">
+          <Text class="w-24 text-sm font-semibold text-foreground">
             {t("wizard.taskNameLabel")}
           </Text>
-          <View
-            style={{
-              flex: 1,
-              height: 38,
-              paddingHorizontal: 12,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: p().borderStrong,
-              backgroundColor: p().surfaceAlt,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 8,
-            }}
-          >
-            <View style={{ flex: 1 }}>
-              <Input
-                testID="wizard-task-name-input"
-                value={props.taskName()}
-                placeholder={t("wizard.taskNamePlaceholder")}
-                onChange={(e) => props.onTaskNameChange(e.value.slice(0, 32))}
-                style={{ fontSize: 13, color: p().textPrimary }}
-              />
-            </View>
-            <Text
-              testID="wizard-task-name-counter"
-              style={{ fontSize: 12, color: p().textMuted }}
-            >
-              {`${props.taskName().length} / 32`}
-            </Text>
-          </View>
+          <InputGroup size="md" class="flex-1">
+            <Input
+              testID="wizard-task-name-input"
+              value={props.taskName()}
+              maxLength={32}
+              placeholder={t("wizard.taskNamePlaceholder")}
+              accessibilityLabel={t("wizard.taskNameLabel")}
+              onChange={({ value }) =>
+                props.onTaskNameChange(value.slice(0, 32))
+              }
+            />
+            <InputGroupAddon align="inlineEnd">
+              <Text
+                testID="wizard-task-name-counter"
+                class="text-xs text-muted-foreground"
+              >
+                {`${props.taskName().length} / 32`}
+              </Text>
+            </InputGroupAddon>
+          </InputGroup>
         </View>
 
-        <View
-          style={{ flexDirection: "row", alignItems: "flex-start", gap: 14 }}
-        >
-          <Text
-            style={{
-              width: 84,
-              fontSize: 13,
-              fontWeight: "600",
-              color: p().textPrimary,
-              paddingTop: 6,
-            }}
-          >
+        {/* Sync Mode Selector */}
+        <View class="flex-row items-start gap-3.5">
+          <Text class="w-24 text-sm font-semibold text-foreground pt-1.5">
             {t("wizard.syncModeLabel")}
           </Text>
-          <View style={{ flex: 1, gap: 12 }}>
-            <View style={{ flexDirection: "row", gap: 12 }}>
+          <View class="flex-1 gap-3">
+            <RadioGroup
+              value={props.mode()}
+              accessibilityLabel={t("wizard.syncModeLabel")}
+              onChange={({ value }) => props.onModeChange(value as SyncMode)}
+              class="flex-row gap-3"
+            >
               {MODE_OPTIONS.map((opt) => {
                 const active = () => props.mode() === opt.mode;
                 return (
                   <View
                     testID={`wizard-mode-${opt.mode}`}
                     onPress={() => props.onModeChange(opt.mode)}
-                    style={{
-                      flex: 1,
-                      height: 158,
-                      borderRadius: 8,
-                      borderWidth: 1,
-                      borderColor: active() ? p().primary : p().border,
-                      backgroundColor: p().surface,
-                      padding: 12,
-                      justifyContent: "space-between",
-                    }}
+                    class={
+                      active()
+                        ? "flex-1 h-[156px] rounded-lg border border-primary bg-card p-3 justify-between"
+                        : "flex-1 h-[156px] rounded-lg border border-border bg-card p-3 justify-between"
+                    }
                   >
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 14,
-                          fontWeight: "700",
-                          color: p().textPrimary,
-                        }}
-                      >
+                    <View class="flex-row items-center justify-between">
+                      <Text class="text-sm font-bold text-foreground">
                         {opt.getTitle()}
                       </Text>
-                      <View
-                        style={{
-                          width: 16,
-                          height: 16,
-                          borderRadius: 8,
-                          borderWidth: active() ? 5 : 1.5,
-                          borderColor: active()
-                            ? p().primary
-                            : p().borderStrong,
-                          backgroundColor: active() ? "#FFFFFF" : "transparent",
-                        }}
+                      <RadioGroupItem
+                        value={opt.mode}
+                        accessibilityLabel={opt.getTitle()}
                       />
                     </View>
 
-                    <View
-                      style={{
-                        alignItems: "center",
-                        justifyContent: "center",
-                        paddingBottom: 4,
-                      }}
-                    >
+                    <View class="items-center justify-center pb-1">
                       <Image
                         src={getSyncModeImage(
                           opt.mode,
                           props.darkMode(),
                           active(),
                         )}
-                        style={{ width: 108, height: 78 }}
+                        class="w-[108px] h-[78px]"
                       />
                     </View>
                   </View>
                 );
               })}
-            </View>
+            </RadioGroup>
 
             <Text
               testID="wizard-mode-desc"
-              style={{ fontSize: 12, color: p().textMuted }}
+              class="text-xs text-muted-foreground"
             >
               {currentModeDesc()}
             </Text>
 
-            <View style={{ height: 1, backgroundColor: p().border }} />
+            <Separator />
 
             {props.mode() === "twoWay" ? (
-              <View
-                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
-              >
-                <View
+              <View class="flex-row items-center gap-2.5">
+                <Checkbox
                   testID="wizard-open-cloud-checkbox"
-                  onPress={props.onToggleCloud}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+                  checked={props.openCloud()}
+                  onChange={({ checked }) => props.onToggleCloud(checked)}
                 >
-                  <View
-                    style={{
-                      width: 16,
-                      height: 16,
-                      borderRadius: 4,
-                      borderWidth: 1,
-                      borderColor: props.openCloud()
-                        ? p().primary
-                        : p().borderStrong,
-                      backgroundColor: props.openCloud()
-                        ? p().primary
-                        : "transparent",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
-                      {props.openCloud() ? "✓" : ""}
-                    </Text>
-                  </View>
-                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                    {t("wizard.onDemandSync")}
-                  </Text>
-                </View>
+                  {t("wizard.onDemandSync")}
+                </Checkbox>
 
-                <View
+                <Button
                   testID="wizard-on-demand-help-btn"
+                  variant="link"
+                  size="xs"
+                  class="px-0 gap-1"
                   onPress={() => {
                     void openUrl(ON_DEMAND_HELP_URL).catch(() => {
                       props.onShowToast(
@@ -257,111 +187,51 @@ export function StepRules(props: StepRulesProps) {
                     });
                   }}
                 >
-                  <Text style={{ fontSize: 13, color: p().primary }}>
+                  <Text class="text-xs text-primary">
                     {t("wizard.moreInfo")}
                   </Text>
-                </View>
+                  <Icon icon={ExternalLink} size={12} class="text-primary" />
+                </Button>
               </View>
             ) : (
-              <View
+              <Checkbox
                 testID="wizard-open-mirror-checkbox"
-                onPress={props.onToggleMirror}
-                style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+                checked={props.openMirror()}
+                onChange={({ checked }) => props.onToggleMirror(checked)}
               >
-                <View
-                  style={{
-                    width: 16,
-                    height: 16,
-                    borderRadius: 4,
-                    borderWidth: 1,
-                    borderColor: props.openMirror()
-                      ? p().primary
-                      : p().borderStrong,
-                    backgroundColor: props.openMirror()
-                      ? p().primary
-                      : "transparent",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text style={{ fontSize: 10, color: "#FFFFFF" }}>
-                    {props.openMirror() ? "✓" : ""}
-                  </Text>
-                </View>
-                <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                  {t("wizard.mirrorSync")}
-                </Text>
-              </View>
+                {t("wizard.mirrorSync")}
+              </Checkbox>
             )}
           </View>
         </View>
       </View>
 
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingTop: 12,
-        }}
-      >
+      <View class="flex-row items-center justify-between pt-3">
         {!props.skipDeviceStep ? (
-          <View
+          <Button
             testID="wizard-step2-prev"
+            variant="outline"
+            size="md"
             onPress={props.onPrev}
-            style={{
-              minWidth: 84,
-              height: 36,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: p().borderStrong,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
           >
-            <Text style={{ fontSize: 13, color: p().textPrimary }}>
-              {t("common.prevStep")}
-            </Text>
-          </View>
+            {t("common.prevStep")}
+          </Button>
         ) : (
           <View />
         )}
 
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <View
-            onPress={props.onCancel}
-            style={{
-              minWidth: 84,
-              height: 36,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: p().borderStrong,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text style={{ fontSize: 13, color: p().textPrimary }}>
-              {t("common.cancel")}
-            </Text>
-          </View>
-          <View
+        <View class="flex-row gap-2.5">
+          <Button variant="outline" size="md" onPress={props.onCancel}>
+            {t("common.cancel")}
+          </Button>
+          <Button
             testID="wizard-step2-next"
+            variant="default"
+            size="md"
             onPress={props.onNext}
-            style={{
-              minWidth: 84,
-              height: 36,
-              borderRadius: 6,
-              backgroundColor: p().primary,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
           >
-            <Text
-              style={{ fontSize: 13, fontWeight: "600", color: "#FFFFFF" }}
-            >
-              {t("common.nextStep")}
-            </Text>
-          </View>
+            {t("common.nextStep")}
+          </Button>
         </View>
       </View>
     </View>

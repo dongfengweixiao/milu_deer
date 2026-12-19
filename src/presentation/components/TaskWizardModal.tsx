@@ -1,11 +1,19 @@
 import { signal, Text, View } from "nsh";
+import { Icon } from "nsh-icon";
+import { X } from "nsh-icon-lucide";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  Stepper,
+  StepperItem,
+} from "nsh-longbridge";
 import {
   defaultFilterRule,
   type SyncMode,
 } from "../../adapters/syncGateway";
 import { t } from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
-import { getPalette } from "../theme";
 import {
   FilterRulesModal,
   splitBytesToUnit,
@@ -24,7 +32,6 @@ export interface TaskWizardModalProps {
 
 export function TaskWizardModal(props: TaskWizardModalProps) {
   const { store } = props;
-  const p = () => getPalette(store.darkMode());
   const editing = store.editingTask();
   const skipDeviceStep = store.wizardSkipDeviceStep() || editing !== null;
   const initialAccounts = store.accounts();
@@ -170,172 +177,117 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
     }
   };
 
-  const renderStepPill = (num: 1 | 2 | 3, getLabel: () => string) => (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <View
-        style={{
-          width: 22,
-          height: 22,
-          borderRadius: 11,
-          backgroundColor: step() === num ? p().primary : p().surfaceAlt,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <Text
-          style={{
-            fontSize: 12,
-            fontWeight: "700",
-            color: step() === num ? "#FFFFFF" : p().textMuted,
-          }}
-        >
-          {String(num)}
-        </Text>
-      </View>
-      <Text
-        style={{
-          fontSize: 13,
-          fontWeight: step() === num ? "700" : "500",
-          color: step() === num ? p().textPrimary : p().textMuted,
-        }}
-      >
-        {getLabel()}
-      </Text>
-    </View>
-  );
-
   return (
-    <View
-      testID="task-wizard-modal"
-      style={{
-        position: "absolute",
-        top: 0,
-        right: 0,
-        bottom: 0,
-        left: 0,
-        backgroundColor: p().backdrop,
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 18,
-      }}
-    >
-      <View
-        style={{
-          width: 680,
-          height: 510,
-          backgroundColor: p().surface,
-          borderRadius: 10,
-          borderWidth: 1,
-          borderColor: p().borderStrong,
-          overflow: "hidden",
-          flexDirection: "column",
+    <>
+      <Dialog
+        open={true}
+        accessibilityLabel={
+          editing ? t("wizard.editTitle") : t("wizard.createTitle")
+        }
+        onOpenChange={({ open }) => {
+          if (!open) store.closeTaskWizard();
         }}
       >
-        <View
-          style={{
-            height: 48,
-            paddingHorizontal: 16,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
+        <DialogContent
+          showCloseButton={false}
+          class="p-0 gap-0 overflow-hidden max-w-none w-auto"
         >
-          <View style={{ width: 28 }} />
-          <Text
-            style={{
-              fontSize: 15,
-              fontWeight: "700",
-              color: p().textPrimary,
-            }}
-          >
-            {editing ? t("wizard.editTitle") : t("wizard.createTitle")}
-          </Text>
           <View
-            testID="close-task-wizard"
-            onPress={() => store.closeTaskWizard()}
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 6,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
+            testID="task-wizard-modal"
+            class="w-[680px] h-[520px] bg-card overflow-hidden flex-col"
           >
-            <Text style={{ fontSize: 16, color: p().textSecondary }}>×</Text>
+            {/* Top Centered Title Header */}
+            <View class="h-12 px-4 flex-row items-center justify-between">
+              <View class="w-7" />
+              <Text class="text-sm font-bold text-foreground">
+                {editing ? t("wizard.editTitle") : t("wizard.createTitle")}
+              </Text>
+              <Button
+                testID="close-task-wizard"
+                variant="ghost"
+                size="xs"
+                iconOnly
+                accessibilityLabel={t("common.cancel")}
+                onPress={() => store.closeTaskWizard()}
+              >
+                <Icon icon={X} size={15} class="text-muted-foreground" />
+              </Button>
+            </View>
+
+            {/* 3-Step Indicator Bar */}
+            <View class="px-6 py-2.5 border-b border-border">
+              <Stepper
+                testID="wizard-stepper"
+                step={step()}
+                selectable
+                accessibilityLabel={
+                  editing ? t("wizard.editTitle") : t("wizard.createTitle")
+                }
+                onChange={({ step: nextStep }) => {
+                  if (skipDeviceStep && nextStep === 1) return;
+                  if (nextStep === 1 || nextStep === 2 || nextStep === 3) {
+                    step.set(nextStep);
+                  }
+                }}
+              >
+                <StepperItem step={1}>{t("wizard.stepDevice")}</StepperItem>
+                <StepperItem step={2}>{t("wizard.stepRules")}</StepperItem>
+                <StepperItem step={3}>{t("wizard.stepPaths")}</StepperItem>
+              </Stepper>
+            </View>
+
+            {step() === 1 ? (
+              <StepDevice
+                accounts={store.accounts}
+                selectedAccountId={nasAccId}
+                onSelectAccount={(id) => nasAccId.set(id)}
+                onAddNas={() => {
+                  store.closeTaskWizard();
+                  store.openConnectModal();
+                }}
+                onCancel={() => store.closeTaskWizard()}
+                onNext={() => {
+                  if (nasAccId() > 0) step.set(2);
+                }}
+              />
+            ) : null}
+
+            {step() === 2 ? (
+              <StepRules
+                darkMode={store.darkMode}
+                skipDeviceStep={skipDeviceStep}
+                taskName={taskName}
+                mode={mode}
+                openCloud={openCloud}
+                openMirror={openMirror}
+                onTaskNameChange={(val) => taskName.set(val)}
+                onModeChange={(val) => mode.set(val)}
+                onToggleCloud={(checked) => openCloud.set(checked)}
+                onToggleMirror={(checked) => openMirror.set(checked)}
+                onShowToast={(type, text) => store.showToast(type, text)}
+                onPrev={() => step.set(1)}
+                onCancel={() => store.closeTaskWizard()}
+                onNext={handleStep2Next}
+              />
+            ) : null}
+
+            {step() === 3 ? (
+              <StepPaths
+                isEditing={editing !== null}
+                pcPath={pcPath}
+                nasPath={nasPath}
+                canSubmit={canCreateTask}
+                onPickPcPath={handlePickPcFolder}
+                onOpenNasPicker={() => nasPickerOpen.set(true)}
+                onPrev={() => step.set(2)}
+                onOpenFilter={() => filterModalOpen.set(true)}
+                onCancel={() => store.closeTaskWizard()}
+                onSubmit={handleSubmit}
+              />
+            ) : null}
           </View>
-        </View>
-
-        <View
-          testID="wizard-stepper"
-          style={{
-            height: 44,
-            marginHorizontal: 20,
-            borderBottomWidth: 1,
-            borderBottomColor: p().border,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-evenly",
-          }}
-        >
-          {renderStepPill(1, () => t("wizard.stepDevice"))}
-          <Text style={{ fontSize: 12, color: p().textMuted }}>{">"}</Text>
-          {renderStepPill(2, () => t("wizard.stepRules"))}
-          <Text style={{ fontSize: 12, color: p().textMuted }}>{">"}</Text>
-          {renderStepPill(3, () => t("wizard.stepPaths"))}
-        </View>
-
-        {step() === 1 ? (
-          <StepDevice
-            darkMode={store.darkMode}
-            accounts={store.accounts}
-            selectedAccountId={nasAccId}
-            onSelectAccount={(id) => nasAccId.set(id)}
-            onAddNas={() => {
-              store.closeTaskWizard();
-              store.openConnectModal();
-            }}
-            onCancel={() => store.closeTaskWizard()}
-            onNext={() => {
-              if (nasAccId() > 0) step.set(2);
-            }}
-          />
-        ) : null}
-
-        {step() === 2 ? (
-          <StepRules
-            darkMode={store.darkMode}
-            skipDeviceStep={skipDeviceStep}
-            taskName={taskName}
-            mode={mode}
-            openCloud={openCloud}
-            openMirror={openMirror}
-            onTaskNameChange={(val) => taskName.set(val)}
-            onModeChange={(val) => mode.set(val)}
-            onToggleCloud={() => openCloud.set(!openCloud())}
-            onToggleMirror={() => openMirror.set(!openMirror())}
-            onShowToast={(type, text) => store.showToast(type, text)}
-            onPrev={() => step.set(1)}
-            onCancel={() => store.closeTaskWizard()}
-            onNext={handleStep2Next}
-          />
-        ) : null}
-
-        {step() === 3 ? (
-          <StepPaths
-            darkMode={store.darkMode}
-            isEditing={editing !== null}
-            pcPath={pcPath}
-            nasPath={nasPath}
-            canSubmit={canCreateTask}
-            onPickPcPath={handlePickPcFolder}
-            onOpenNasPicker={() => nasPickerOpen.set(true)}
-            onPrev={() => step.set(2)}
-            onOpenFilter={() => filterModalOpen.set(true)}
-            onCancel={() => store.closeTaskWizard()}
-            onSubmit={handleSubmit}
-          />
-        ) : null}
-      </View>
+        </DialogContent>
+      </Dialog>
 
       {nasPickerOpen() ? (
         <NasFolderPickerModal
@@ -353,7 +305,6 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
 
       {filterModalOpen() ? (
         <FilterRulesModal
-          darkMode={store.darkMode}
           mode={mode}
           nasPath={nasPath}
           initial={currentFilterDraft()}
@@ -361,6 +312,6 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
           onClose={() => filterModalOpen.set(false)}
         />
       ) : null}
-    </View>
+    </>
   );
 }

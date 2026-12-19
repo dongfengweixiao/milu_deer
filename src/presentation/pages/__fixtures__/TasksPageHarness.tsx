@@ -288,7 +288,7 @@ function TasksPageHarnessApp() {
   });
 
   return (
-    <View style={{ flex: 1, backgroundColor: "#171A1F" }}>
+    <View class="flex-1 bg-background">
       <TasksPage store={store} />
       {store.connectModalOpen() ? <ConnectNasModal store={store} /> : null}
     </View>

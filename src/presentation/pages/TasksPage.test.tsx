@@ -111,7 +111,8 @@ test("TasksPage preserves scroll position and performs granular updates on task 
   expect(app.layout("id:task-card-8")!.y).toBe(scrolledCard8!.y);
 
   // Close menu before testing header/list structural mutations
-  await app.press("id:task-more-btn-8");
+  await app.keyboard.press("escape");
+  await app.clock!.runFor(250);
   expect(app.shows("id:task-menu-8")).toBe(false);
 
   // 5) Updating device group header metadata via push only updates the header text, keeping cards & scroll intact
@@ -161,8 +162,10 @@ test("Task dropdown renders in Overlay above sibling cards and supports locked r
   await app.press("id:task-delete-btn-1");
   expect(app.shows("id:task-confirm-delete-btn-1")).toBe(true);
 
-  // Pressing Escape closes the overlay cleanly
+  // Pressing Escape closes the confirmation dialog cleanly
   await app.keyboard.press("escape");
+  await app.clock!.runFor(250);
+  expect(app.shows("id:task-confirm-delete-btn-1")).toBe(false);
   expect(app.shows("id:task-menu-1")).toBe(false);
 
   // 2) Simulate account error (status = 9, "账号异常") on task 2 via Rust push
@@ -176,6 +179,7 @@ test("Task dropdown renders in Overlay above sibling cards and supports locked r
 
   // 3) Click "重新登录" -> opens login modal directly in locked re-login mode
   await app.press("id:task-relogin-btn-2");
+  await app.clock!.runFor(250);
   expect(app.shows("id:task-menu-2")).toBe(false);
   expect(app.shows("id:connect-nas-modal")).toBe(true);
   expect(app.shows("id:native-login-card")).toBe(true);

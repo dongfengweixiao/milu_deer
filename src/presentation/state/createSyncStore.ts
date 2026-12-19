@@ -6,6 +6,7 @@ import {
   untracked,
   type Accessor,
 } from "nsh";
+import { dismissToast, toast as pushToast } from "nsh-longbridge";
 import {
   applyLanguagePreference,
   normalizeLanguageSetting,
@@ -208,6 +209,12 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       toastTimer = null;
     }
     toast.set({ kind, text });
+    void pushToast(text, {
+      id: "milu-toast",
+      kind,
+      duration: 3800,
+      testID: "toast-banner",
+    });
     toastTimer = setTimeout(() => {
       if (!disposed && toastSeq === seq) {
         toast.set(null);
@@ -436,6 +443,7 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
         toastTimer = null;
       }
       toast.set(null);
+      dismissToast("milu-toast");
     },
     dispose,
 

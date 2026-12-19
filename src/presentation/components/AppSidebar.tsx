@@ -1,157 +1,125 @@
-import { Image, Text, View, type ImageAsset } from "nsh";
+import { Image, Text, View, type JSX } from "nsh";
+import { Icon } from "nsh-icon";
+import { CirclePlus, FolderSync, ScrollText, Settings } from "nsh-icon-lucide";
+import { Button } from "nsh-longbridge";
 import type { NavTab } from "../../adapters/syncGateway";
 import { ASSETS } from "../assets";
 import { t } from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
-import { getPalette } from "../theme";
 
 export interface AppSidebarProps {
   store: SyncStore;
 }
 
-interface NavItemSpec {
+const NAV_ITEMS: readonly {
   key: NavTab;
   getTitle: () => string;
-  iconActive: ImageAsset;
-  iconInactive: ImageAsset;
-}
-
-const NAV_ITEMS: readonly NavItemSpec[] = [
+  renderIcon: (active: boolean) => JSX.Element;
+}[] = [
   {
     key: "task",
     getTitle: () => t("nav.tasks"),
-    iconActive: ASSETS.nav.taskWhite,
-    iconInactive: ASSETS.nav.taskBlue,
+    renderIcon: (active) => (
+      <Icon
+        icon={FolderSync}
+        size={16}
+        class={active ? "text-primary-foreground" : "text-primary"}
+      />
+    ),
   },
   {
     key: "log",
     getTitle: () => t("nav.logs"),
-    iconActive: ASSETS.nav.logWhite,
-    iconInactive: ASSETS.nav.logBlue,
+    renderIcon: (active) => (
+      <Icon
+        icon={ScrollText}
+        size={16}
+        class={active ? "text-primary-foreground" : "text-primary"}
+      />
+    ),
   },
   {
     key: "setting",
     getTitle: () => t("nav.settings"),
-    iconActive: ASSETS.nav.settingWhite,
-    iconInactive: ASSETS.nav.settingBlue,
+    renderIcon: (active) => (
+      <Icon
+        icon={Settings}
+        size={16}
+        class={active ? "text-primary-foreground" : "text-primary"}
+      />
+    ),
   },
 ];
 
 export function AppSidebar(props: AppSidebarProps) {
   const { store } = props;
-  const p = () => getPalette(store.darkMode());
 
   return (
     <View
       testID="app-sidebar"
-      style={{
-        width: 160,
-        backgroundColor: p().sidebarBg,
-        paddingTop: 16,
-        paddingBottom: 16,
-        flexDirection: "column",
-        justifyContent: "space-between",
-      }}
+      role="navigation"
+      accessibilityLabel={t("app.name")}
+      class="w-40 bg-sidebar border-r border-sidebar-border py-4 flex-col justify-between"
     >
-      {/* Top Brand Header + Primary Navigation (matches original AppSidebar) */}
-      <View style={{ gap: 16 }}>
-        {/* Single-line Brand Header */}
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            paddingHorizontal: 16,
-            paddingVertical: 2,
-          }}
-        >
+      <View class="gap-4">
+        <View class="flex-row items-center gap-2 px-4 py-0.5">
           <Image
             src={ASSETS.app.brandIcon}
-            style={{ width: 24, height: 24, borderRadius: 6 }}
+            class="w-6 h-6 rounded-md"
           />
           <Text
             testID="sidebar-brand-title"
-            style={{
-              flex: 1,
-              color: p().textPrimary,
-              fontSize: 15,
-              fontWeight: "700",
-              numberOfLines: 1,
-            }}
+            class="flex-1 text-foreground text-sm font-bold truncate"
           >
             {t("app.name")}
           </Text>
         </View>
 
-        {/* Primary Navigation Links */}
-        <View style={{ paddingHorizontal: 8, gap: 4 }}>
+        <View class="px-2 gap-1">
           {NAV_ITEMS.map((item) => {
             const isActive = () => store.activeTab() === item.key;
             return (
-              <View
+              <Button
                 testID={`nav-${item.key}`}
+                variant={isActive() ? "default" : "ghost"}
+                size="md"
+                selected={isActive()}
                 onPress={() => store.setActiveTab(item.key)}
-                style={{
-                  height: 34,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 9,
-                  paddingHorizontal: 10,
-                  borderRadius: 6,
-                  backgroundColor: isActive() ? p().primary : "transparent",
-                }}
+                class="w-full justify-start gap-2.5 px-2.5"
               >
-                <Image
-                  src={isActive() ? item.iconActive : item.iconInactive}
-                  style={{ width: 17, height: 17 }}
-                />
+                {item.renderIcon(isActive())}
                 <Text
-                  style={{
-                    fontSize: 14,
-                    fontWeight: isActive() ? "600" : "400",
-                    color: isActive() ? "#FFFFFF" : p().textPrimary,
-                  }}
+                  class={
+                    isActive()
+                      ? "text-sm font-semibold text-primary-foreground truncate"
+                      : "text-sm font-normal text-sidebar-foreground truncate"
+                  }
                 >
                   {item.getTitle()}
                 </Text>
-              </View>
+              </Button>
             );
           })}
         </View>
       </View>
 
-      {/* Bottom-Left Create Sync Task Action */}
-      <View style={{ paddingHorizontal: 14 }}>
-        <View
+      <View class="px-2">
+        <Button
           testID="sidebar-create-task-btn"
+          variant="ghost"
+          size="md"
           onPress={() =>
             store.accounts().length > 0
               ? store.openCreateTaskWizard()
               : store.openConnectModal()
           }
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 8,
-            paddingVertical: 6,
-            paddingHorizontal: 2,
-            borderRadius: 6,
-          }}
+          class="w-full justify-start gap-2 px-2.5"
         >
-          <Image
-            src={ASSETS.nav.addCircleBlue}
-            style={{ width: 18, height: 18 }}
-          />
-          <Text
-            style={{
-              fontSize: 14,
-              fontWeight: "400",
-              color: p().textPrimary,
-            }}
-          >
+          <Icon icon={CirclePlus} size={17} class="text-primary" />
+          <Text class="text-sm font-medium text-sidebar-foreground truncate">
             {t("nav.createTask")}
           </Text>
-        </View>
+        </Button>
       </View>
     </View>
   );

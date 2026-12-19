@@ -147,11 +147,12 @@ test("connected NAS: supports grouped tasks, 3-step wizard, sub-modals, logs, an
   expect(app.texts()).toContain("日志保存数量");
   expect(app.texts()).toContain("日志保存时间");
 
-  // Verify speed limit checkbox toggles input field on and off cleanly
+  // Verify speed limit checkbox toggles input field enabled/disabled state cleanly
+  expect(app.enabled("label:最大上传速度")).toBe(false);
   await app.press("id:settings-upload-limit-checkbox");
-  expect(app.shows("id:settings-upload-limit-input")).toBe(true);
+  expect(app.enabled("label:最大上传速度")).toBe(true);
   await app.press("id:settings-upload-limit-checkbox");
-  expect(app.shows("id:settings-upload-limit-input")).toBe(false);
+  expect(app.enabled("label:最大上传速度")).toBe(false);
 
   // Verify log retention dropdowns open and display original preset options
   await app.press("id:settings-log-count-select");

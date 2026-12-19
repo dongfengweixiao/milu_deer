@@ -1,15 +1,24 @@
-import { Image, Scroll, Text, View, type Accessor } from "nsh";
+import { Image, Text, View, type Accessor } from "nsh";
+import { Icon } from "nsh-icon";
+import { RefreshCw, X } from "nsh-icon-lucide";
+import {
+  Button,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  ScrollArea,
+  Spinner,
+} from "nsh-longbridge";
 import type { DiscoveredDeviceDto } from "../../../adapters/syncGateway";
 import { ASSETS } from "../../assets";
 import { t } from "../../i18n";
-import { getPalette } from "../../theme";
 
 export interface DiscoverLanViewProps {
   darkMode: Accessor<boolean>;
   devices: Accessor<DiscoveredDeviceDto[]>;
   scanning: Accessor<boolean>;
   scanCompleted: Accessor<boolean>;
-  spinnerGlyph: Accessor<string>;
   onRescan: () => void;
   onSelectDevice: (dev: DiscoveredDeviceDto) => void;
   onUseIp: () => void;
@@ -17,78 +26,35 @@ export interface DiscoverLanViewProps {
 }
 
 export function DiscoverLanView(props: DiscoverLanViewProps) {
-  const p = () => getPalette(props.darkMode());
-
   return (
     <View
       testID="discover-lan-modal"
-      style={{
-        width: 400,
-        height: 500,
-        backgroundColor: p().surface,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: p().borderStrong,
-        overflow: "hidden",
-        flexDirection: "column",
-      }}
+      class="w-[400px] h-[500px] bg-card overflow-hidden flex-col"
     >
       {/* Centered Header with Close X */}
-      <View
-        style={{
-          height: 48,
-          paddingHorizontal: 16,
-          borderBottomWidth: 1,
-          borderBottomColor: p().border,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <View style={{ width: 28 }} />
-        <Text
-          style={{
-            fontSize: 15,
-            fontWeight: "700",
-            color: p().textPrimary,
-          }}
-        >
+      <View class="h-12 px-4 border-b border-border flex-row items-center justify-between">
+        <View class="w-7" />
+        <Text class="text-sm font-bold text-foreground">
           {t("connect.discoverTitle")}
         </Text>
-        <View
+        <Button
           testID="close-discover-modal"
+          variant="ghost"
+          size="xs"
+          iconOnly
+          accessibilityLabel={t("common.cancel")}
           onPress={props.onClose}
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: 6,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
         >
-          <Text style={{ fontSize: 16, color: p().textSecondary }}>×</Text>
-        </View>
+          <Icon icon={X} size={15} class="text-muted-foreground" />
+        </Button>
       </View>
 
       {/* Status Strip */}
-      <View
-        style={{
-          paddingHorizontal: 20,
-          paddingTop: 16,
-          paddingBottom: 8,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+      <View class="px-5 pt-4 pb-2 flex-row items-center justify-between">
+        <View class="flex-row items-center gap-2">
           <Text
             testID="discover-status-text"
-            style={{
-              fontSize: 14,
-              fontWeight: "600",
-              color: p().textPrimary,
-            }}
+            class="text-sm font-semibold text-foreground"
           >
             {props.devices().length === 0
               ? t("connect.discoverScanning")
@@ -97,167 +63,91 @@ export function DiscoverLanView(props: DiscoverLanViewProps) {
                 })}
           </Text>
           {props.scanning() ? (
-            <Text style={{ fontSize: 14, color: p().primary }}>
-              {props.spinnerGlyph()}
-            </Text>
+            <Spinner
+              size="sm"
+              class="text-primary"
+              accessibilityLabel={t("connect.discoverScanning")}
+            />
           ) : null}
         </View>
 
         {!props.scanning() ? (
-          <View
+          <Button
             testID="btn-rescan-lan"
+            variant="ghost"
+            size="xs"
             onPress={props.onRescan}
-            style={{ paddingVertical: 2, paddingHorizontal: 6 }}
+            class="gap-1"
           >
-            <Text style={{ fontSize: 12, color: p().primary }}>
+            <Icon icon={RefreshCw} size={12} class="text-primary" />
+            <Text class="text-xs text-primary">
               {t("connect.discoverRescan")}
             </Text>
-          </View>
+          </Button>
         ) : null}
       </View>
 
       {/* Scrollable Discovered Device List or Empty State */}
       {props.scanCompleted() && props.devices().length === 0 ? (
-        <View
-          style={{
-            flex: 1,
-            alignItems: "center",
-            justifyContent: "center",
-            paddingHorizontal: 24,
-            gap: 10,
-          }}
-        >
-          <Image
-            src={
-              props.darkMode()
-                ? ASSETS.empty.loadFailedDark
-                : ASSETS.empty.loadFailedLight
-            }
-            style={{ width: 112, height: 112 }}
-          />
-          <Text
-            style={{
-              fontSize: 13,
-              color: p().textMuted,
-              textAlign: "center",
-            }}
-          >
-            {t("connect.discoverEmptyHint")}
-          </Text>
-        </View>
+        <Empty class="flex-1 px-6">
+          <EmptyHeader>
+            <EmptyMedia>
+              <Image
+                src={
+                  props.darkMode()
+                    ? ASSETS.empty.loadFailedDark
+                    : ASSETS.empty.loadFailedLight
+                }
+                class="w-28 h-28"
+              />
+            </EmptyMedia>
+            <EmptyDescription>
+              {t("connect.discoverEmptyHint")}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
-        <Scroll style={{ flex: 1, paddingHorizontal: 20, paddingTop: 6 }}>
-          <View style={{ gap: 10, paddingBottom: 12 }}>
+        <ScrollArea class="flex-1 px-5 pt-1.5">
+          <View class="gap-2.5 pb-3">
             {props.devices().map((dev) => (
-              <View
-                style={{
-                  borderRadius: 8,
-                  padding: 12,
-                  borderWidth: 1,
-                  borderColor: p().border,
-                  backgroundColor: p().surfaceAlt,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 10,
-                }}
-              >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 10,
-                    flex: 1,
-                  }}
-                >
-                  <View
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 20,
-                      backgroundColor: "#F1F4F9",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Image
-                      src={ASSETS.files.localNasIcon}
-                      style={{ width: 26, height: 26 }}
-                    />
+              <View class="rounded-md p-3 border border-border bg-muted flex-row items-center justify-between gap-2.5">
+                <View class="flex-row items-center gap-2.5 flex-1">
+                  <View class="w-10 h-10 rounded-full bg-accent items-center justify-center">
+                    <Image src={ASSETS.files.localNasIcon} class="w-6 h-6" />
                   </View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text
-                      style={{
-                        fontSize: 14,
-                        fontWeight: "600",
-                        color: p().textPrimary,
-                        numberOfLines: 1,
-                      }}
-                    >
+                  <View class="flex-1 gap-0.5">
+                    <Text class="text-sm font-semibold text-foreground truncate">
                       {dev.hostName}
                     </Text>
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        color: p().textMuted,
-                        numberOfLines: 1,
-                      }}
-                    >
+                    <Text class="text-xs text-muted-foreground truncate">
                       {`${dev.host}:${dev.port}`}
                     </Text>
                   </View>
                 </View>
 
-                <View
+                <Button
+                  variant="secondary"
+                  size="sm"
                   onPress={() => props.onSelectDevice(dev)}
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 7,
-                    borderRadius: 6,
-                    backgroundColor: p().primarySoft,
-                  }}
                 >
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "600",
-                      color: p().primary,
-                    }}
-                  >
-                    {t("connect.connectBtn")}
-                  </Text>
-                </View>
+                  {t("connect.connectBtn")}
+                </Button>
               </View>
             ))}
           </View>
-        </Scroll>
+        </ScrollArea>
       )}
 
       {/* Bottom Centered Footer Link */}
-      <View
-        style={{
-          paddingVertical: 14,
-          borderTopWidth: 1,
-          borderTopColor: p().border,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
-        <View
+      <View class="py-3 border-t border-border items-center justify-center">
+        <Button
           testID="btn-use-ip-instead"
+          variant="link"
+          size="sm"
           onPress={props.onUseIp}
-          style={{ paddingVertical: 4, paddingHorizontal: 10 }}
         >
-          <Text
-            style={{
-              fontSize: 13,
-              fontWeight: "500",
-              color: p().primary,
-            }}
-          >
-            {t("connect.discoverUseIp")}
-          </Text>
-        </View>
+          {t("connect.discoverUseIp")}
+        </Button>
       </View>
     </View>
   );

@@ -99,7 +99,7 @@ function SettingsPageHarnessApp() {
   cleanup(() => store.dispose());
 
   return (
-    <View style={{ flex: 1, backgroundColor: store.darkMode() ? "#171A1F" : "#FFFFFF" }}>
+    <View class="flex-1 bg-background">
       <SettingsPage store={store} />
       <View
         testID="settings-harness-telemetry"

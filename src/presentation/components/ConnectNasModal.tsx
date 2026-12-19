@@ -1,8 +1,8 @@
 import { cleanup, signal, untracked, View } from "nsh";
+import { Dialog, DialogContent } from "nsh-longbridge";
 import type { DiscoveredDeviceDto } from "../../adapters/syncGateway";
 import { t } from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
-import { getPalette } from "../theme";
 import { ConnectAddressView } from "./connect-nas/ConnectAddressView";
 import { DiscoverLanView } from "./connect-nas/DiscoverLanView";
 import { NativeLoginView } from "./connect-nas/NativeLoginView";
@@ -13,11 +13,8 @@ export interface ConnectNasModalProps {
 
 type ConnectModalView = "connect" | "discover" | "login";
 
-const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧"];
-
 export function ConnectNasModal(props: ConnectNasModalProps) {
   const { store } = props;
-  const p = () => getPalette(store.darkMode());
 
   const reloginTarget = untracked(() => store.reloginAccount());
   const isReloginMode = reloginTarget !== null;
@@ -57,15 +54,9 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
 
   const scanning = signal<boolean>(false);
   const scanCompleted = signal<boolean>(false);
-  const spinFrame = signal<number>(0);
 
   let scanSeq = 0;
   let scanTimer: ReturnType<typeof setTimeout> | null = null;
-  const spinTimer = setInterval(() => {
-    if (scanning()) {
-      spinFrame.update((n) => (n + 1) % SPINNER_FRAMES.length);
-    }
-  }, 140);
 
   cleanup(() => {
     scanSeq += 1;
@@ -73,7 +64,6 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
       clearTimeout(scanTimer);
       scanTimer = null;
     }
-    clearInterval(spinTimer);
   });
 
   const cancelDiscovery = () => {
@@ -257,92 +247,96 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
     }
   };
 
-  // Preserve fnId signal read if needed later
   void resolvedFnId;
 
   return (
-    <View
-      testID="connect-nas-modal"
-      style={{
-        position: "absolute",
-        top: 0,
-        right: 0,
-        bottom: 0,
-        left: 0,
-        backgroundColor: p().backdrop,
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 20,
+    <Dialog
+      open={true}
+      accessibilityLabel={
+        view() === "discover"
+          ? t("connect.discoverTitle")
+          : view() === "login"
+            ? isReloginMode
+              ? t("connect.reloginTitle")
+              : t("connect.loginTitle")
+            : t("connect.title")
+      }
+      onOpenChange={({ open }) => {
+        if (!open) handleClose();
       }}
     >
-      {view() === "connect" ? (
-        <ConnectAddressView
-          darkMode={store.darkMode}
-          address={address}
-          preferHttps={preferHttps}
-          showLinkTips={showLinkTips}
-          connectError={connectError}
-          probing={probing}
-          canProceed={canProceedConnect}
-          hasEnvPrefill={() => store.envPrefill() !== null}
-          onAddressChange={handleAddressChange}
-          onToggleHttps={() => preferHttps.set(!preferHttps())}
-          onToggleLinkTips={() => showLinkTips.set(!showLinkTips())}
-          onFillEnv={fillCredentialsFromEnv}
-          onOpenDiscover={openDiscoverModal}
-          onConnect={handleConnectServer}
-          onClose={handleClose}
-        />
-      ) : null}
+      <DialogContent
+        showCloseButton={false}
+        class="p-0 gap-0 overflow-hidden max-w-none w-auto"
+      >
+        <View testID="connect-nas-modal">
+          {view() === "connect" ? (
+            <ConnectAddressView
+              address={address}
+              preferHttps={preferHttps}
+              showLinkTips={showLinkTips}
+              connectError={connectError}
+              probing={probing}
+              canProceed={canProceedConnect}
+              hasEnvPrefill={() => store.envPrefill() !== null}
+              onAddressChange={handleAddressChange}
+              onToggleHttps={() => preferHttps.set(!preferHttps())}
+              onToggleLinkTips={() => showLinkTips.set(!showLinkTips())}
+              onFillEnv={fillCredentialsFromEnv}
+              onOpenDiscover={openDiscoverModal}
+              onConnect={handleConnectServer}
+              onClose={handleClose}
+            />
+          ) : null}
 
-      {view() === "discover" ? (
-        <DiscoverLanView
-          darkMode={store.darkMode}
-          devices={store.discoveredDevices}
-          scanning={scanning}
-          scanCompleted={scanCompleted}
-          spinnerGlyph={() => SPINNER_FRAMES[spinFrame()]}
-          onRescan={triggerLanDiscovery}
-          onSelectDevice={handleSelectDiscoveredDevice}
-          onUseIp={returnToConnectModal}
-          onClose={handleClose}
-        />
-      ) : null}
+          {view() === "discover" ? (
+            <DiscoverLanView
+              darkMode={store.darkMode}
+              devices={store.discoveredDevices}
+              scanning={scanning}
+              scanCompleted={scanCompleted}
+              onRescan={triggerLanDiscovery}
+              onSelectDevice={handleSelectDiscoveredDevice}
+              onUseIp={returnToConnectModal}
+              onClose={handleClose}
+            />
+          ) : null}
 
-      {view() === "login" ? (
-        <NativeLoginView
-          darkMode={store.darkMode}
-          isReloginMode={isReloginMode}
-          hostName={resolvedHostName}
-          endpoint={resolvedEndpoint}
-          useHttps={resolvedUseHttps}
-          edition={resolvedEdition}
-          username={username}
-          password={password}
-          showPassword={showPassword}
-          rememberPassword={rememberPassword}
-          loginError={loginError}
-          busy={store.busy}
-          canSubmit={canSubmitLogin}
-          hasEnvPrefill={() => store.envPrefill() !== null}
-          onBack={returnToConnectModal}
-          onClose={handleClose}
-          onUsernameChange={(val) => {
-            username.set(val);
-            loginError.set(null);
-          }}
-          onPasswordChange={(val) => {
-            password.set(val);
-            loginError.set(null);
-          }}
-          onToggleShowPassword={() => showPassword.set(!showPassword())}
-          onToggleRememberPassword={() =>
-            rememberPassword.set(!rememberPassword())
-          }
-          onFillEnv={fillCredentialsFromEnv}
-          onSubmit={handleSubmitLogin}
-        />
-      ) : null}
-    </View>
+          {view() === "login" ? (
+            <NativeLoginView
+              isReloginMode={isReloginMode}
+              hostName={resolvedHostName}
+              endpoint={resolvedEndpoint}
+              useHttps={resolvedUseHttps}
+              edition={resolvedEdition}
+              username={username}
+              password={password}
+              showPassword={showPassword}
+              rememberPassword={rememberPassword}
+              loginError={loginError}
+              busy={store.busy}
+              canSubmit={canSubmitLogin}
+              hasEnvPrefill={() => store.envPrefill() !== null}
+              onBack={returnToConnectModal}
+              onClose={handleClose}
+              onUsernameChange={(val) => {
+                username.set(val);
+                loginError.set(null);
+              }}
+              onPasswordChange={(val) => {
+                password.set(val);
+                loginError.set(null);
+              }}
+              onToggleShowPassword={(shown) => showPassword.set(shown)}
+              onToggleRememberPassword={(checked) =>
+                rememberPassword.set(checked)
+              }
+              onFillEnv={fillCredentialsFromEnv}
+              onSubmit={handleSubmitLogin}
+            />
+          ) : null}
+        </View>
+      </DialogContent>
+    </Dialog>
   );
 }

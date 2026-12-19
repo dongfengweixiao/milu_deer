@@ -1,10 +1,15 @@
-import { Scroll, Text, View, type Accessor } from "nsh";
+import { Text, View, type Accessor } from "nsh";
+import {
+  Avatar,
+  Button,
+  RadioGroup,
+  RadioGroupItem,
+  ScrollArea,
+} from "nsh-longbridge";
 import type { NasAccountDto } from "../../../adapters/syncGateway";
 import { t } from "../../i18n";
-import { getPalette } from "../../theme";
 
 export interface StepDeviceProps {
-  darkMode: Accessor<boolean>;
   accounts: Accessor<NasAccountDto[]>;
   selectedAccountId: Accessor<number>;
   onSelectAccount: (accountId: number) => void;
@@ -14,174 +19,92 @@ export interface StepDeviceProps {
 }
 
 export function StepDevice(props: StepDeviceProps) {
-  const p = () => getPalette(props.darkMode());
-
   return (
-    <View
-      style={{
-        flex: 1,
-        paddingHorizontal: 22,
-        paddingTop: 20,
-        paddingBottom: 18,
-        justifyContent: "space-between",
-      }}
-    >
-      <View style={{ flex: 1, gap: 14 }}>
-        <Text
-          style={{
-            fontSize: 14,
-            fontWeight: "700",
-            color: p().textPrimary,
-          }}
-        >
+    <View class="flex-1 px-5 pt-5 pb-4 justify-between">
+      <View class="flex-1 gap-3.5">
+        <Text class="text-sm font-bold text-foreground">
           {t("wizard.connectedNas")}
         </Text>
-        <Scroll style={{ flex: 1 }}>
-          <View style={{ gap: 10 }}>
+        <ScrollArea class="flex-1">
+          <RadioGroup
+            value={String(props.selectedAccountId())}
+            accessibilityLabel={t("wizard.connectedNas")}
+            onChange={({ value }) => {
+              const parsed = Number.parseInt(value, 10);
+              if (!Number.isNaN(parsed)) {
+                props.onSelectAccount(parsed);
+              }
+            }}
+            class="gap-2"
+          >
             {props.accounts().map((acc) => {
               const selected = () => props.selectedAccountId() === acc.id;
               const initial = (acc.username || acc.nasName || "N")
                 .slice(0, 1)
-                .toLowerCase();
+                .toUpperCase();
               return (
                 <View
-                  onPress={() => props.onSelectAccount(acc.id)}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 12,
-                    paddingHorizontal: 10,
-                    paddingVertical: 10,
-                    borderRadius: 8,
-                    backgroundColor: selected()
-                      ? p().surfaceAlt
-                      : "transparent",
-                  }}
+                  class={
+                    selected()
+                      ? "px-3 py-2.5 rounded-md bg-muted border border-primary/40"
+                      : "px-3 py-2.5 rounded-md border border-transparent"
+                  }
                 >
-                  <View
-                    style={{
-                      width: 16,
-                      height: 16,
-                      borderRadius: 8,
-                      borderWidth: selected() ? 5 : 1.5,
-                      borderColor: selected() ? p().primary : p().borderStrong,
-                      backgroundColor: selected() ? "#FFFFFF" : "transparent",
-                    }}
-                  />
-                  <View
-                    style={{
-                      width: 34,
-                      height: 34,
-                      borderRadius: 17,
-                      backgroundColor: "#6B908C",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
+                  <RadioGroupItem
+                    value={String(acc.id)}
+                    accessibilityLabel={`${acc.username} ${acc.host}:${acc.port}`}
+                    class="items-center gap-3"
                   >
-                    <Text
-                      style={{
-                        fontSize: 14,
-                        fontWeight: "700",
-                        color: "#FFFFFF",
-                      }}
-                    >
-                      {initial}
-                    </Text>
-                  </View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text
-                      style={{
-                        fontSize: 13,
-                        fontWeight: "600",
-                        color: p().textPrimary,
-                      }}
-                    >
-                      {acc.username}
-                    </Text>
-                    <Text style={{ fontSize: 12, color: p().textMuted }}>
-                      {`${acc.host}:${acc.port}`}
-                    </Text>
-                  </View>
+                    <View class="flex-row items-center gap-3 flex-1">
+                      <Avatar
+                        size="sm"
+                        fallback={
+                          <Text class="text-xs font-semibold text-foreground">
+                            {initial}
+                          </Text>
+                        }
+                      />
+                      <View class="flex-1 gap-0.5">
+                        <Text class="text-sm font-semibold text-foreground truncate">
+                          {acc.username}
+                        </Text>
+                        <Text class="text-xs text-muted-foreground truncate">
+                          {`${acc.host}:${acc.port}`}
+                        </Text>
+                      </View>
+                    </View>
+                  </RadioGroupItem>
                 </View>
               );
             })}
-          </View>
-        </Scroll>
+          </RadioGroup>
+        </ScrollArea>
       </View>
 
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingTop: 12,
-        }}
-      >
-        <View
+      <View class="flex-row items-center justify-between pt-3">
+        <Button
           testID="wizard-add-nas-btn"
+          variant="outline"
+          size="md"
+          icon="plus"
           onPress={props.onAddNas}
-          style={{
-            paddingHorizontal: 16,
-            height: 36,
-            borderRadius: 6,
-            borderWidth: 1,
-            borderColor: p().borderStrong,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
         >
-          <Text
-            style={{
-              fontSize: 13,
-              fontWeight: "600",
-              color: p().primary,
-            }}
-          >
-            {t("wizard.connectNasBtn")}
-          </Text>
-        </View>
+          {t("wizard.connectNasBtn")}
+        </Button>
 
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <View
-            onPress={props.onCancel}
-            style={{
-              minWidth: 84,
-              height: 36,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: p().borderStrong,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text style={{ fontSize: 13, color: p().textPrimary }}>
-              {t("common.cancel")}
-            </Text>
-          </View>
-          <View
+        <View class="flex-row gap-2.5">
+          <Button variant="outline" size="md" onPress={props.onCancel}>
+            {t("common.cancel")}
+          </Button>
+          <Button
             testID="wizard-step1-next"
+            variant="default"
+            size="md"
+            disabled={props.selectedAccountId() <= 0}
             onPress={props.onNext}
-            style={{
-              minWidth: 84,
-              height: 36,
-              borderRadius: 6,
-              backgroundColor:
-                props.selectedAccountId() > 0 ? p().primary : p().surfaceAlt,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
           >
-            <Text
-              style={{
-                fontSize: 13,
-                fontWeight: "600",
-                color:
-                  props.selectedAccountId() > 0 ? "#FFFFFF" : p().textMuted,
-              }}
-            >
-              {t("common.nextStep")}
-            </Text>
-          </View>
+            {t("common.nextStep")}
+          </Button>
         </View>
       </View>
     </View>

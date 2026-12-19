@@ -1,10 +1,11 @@
-import { Text, View } from "nsh";
+import { View } from "nsh";
+import { Toaster } from "nsh-longbridge";
 import { createNativeSyncGateway } from "../../adapters/syncGateway";
+import { AppErrorBoundary } from "../../ui/AppErrorBoundary";
 import { AppSidebar } from "../components/AppSidebar";
 import { ConnectNasModal } from "../components/ConnectNasModal";
 import { TaskWizardModal } from "../components/TaskWizardModal";
 import { createSyncStore, type SyncStore } from "../state/createSyncStore";
-import { getPalette } from "../theme";
 import { LogsPage } from "./LogsPage";
 import { SettingsPage } from "./SettingsPage";
 import { TasksPage } from "./TasksPage";
@@ -14,65 +15,36 @@ export interface HomePageProps {
 }
 
 /**
- * Root desktop shell for Milu Deer (飞牛同步 client rebuilt in Rust + NSH).
+ * Root desktop shell for Milu Deer (fnOS sync client rebuilt in Rust + NSH).
  */
 export function HomePage(props: HomePageProps = {}) {
   const store = props.store ?? createSyncStore(createNativeSyncGateway());
-  const p = () => getPalette(store.darkMode());
 
   return (
     <View
       testID="milu-shell-root"
-      style={{
-        flex: 1,
-        flexDirection: "row",
-        backgroundColor: p().canvas,
-      }}
+      class="flex-1 flex-row bg-background"
     >
-      {/* Persistent 160px Left Sidebar */}
       <AppSidebar store={store} />
 
-      {/* Main Content Workspace */}
-      <View style={{ flex: 1 }}>
-        {store.activeTab() === "log" ? (
-          <LogsPage store={store} />
-        ) : store.activeTab() === "setting" ? (
-          <SettingsPage store={store} />
-        ) : (
-          <TasksPage store={store} />
-        )}
+      <View class="flex-1">
+        <AppErrorBoundary>
+          {() =>
+            store.activeTab() === "log" ? (
+              <LogsPage store={store} />
+            ) : store.activeTab() === "setting" ? (
+              <SettingsPage store={store} />
+            ) : (
+              <TasksPage store={store} />
+            )
+          }
+        </AppErrorBoundary>
       </View>
 
-      {/* Modals */}
       {store.connectModalOpen() ? <ConnectNasModal store={store} /> : null}
       {store.taskWizardOpen() ? <TaskWizardModal store={store} /> : null}
 
-      {/* Toast Notification Overlay */}
-      {store.toast() ? (
-        <View
-          testID="toast-banner"
-          onPress={() => store.clearToast()}
-          style={{
-            position: "absolute",
-            bottom: 18,
-            right: 20,
-            paddingHorizontal: 14,
-            paddingVertical: 9,
-            borderRadius: 8,
-            backgroundColor:
-              store.toast()?.kind === "success"
-                ? p().success
-                : store.toast()?.kind === "error"
-                  ? p().danger
-                  : p().primary,
-            maxWidth: 420,
-          }}
-        >
-          <Text style={{ fontSize: 12, fontWeight: "600", color: "#FFFFFF" }}>
-            {store.toast()?.text ?? ""}
-          </Text>
-        </View>
-      ) : null}
+      <Toaster />
     </View>
   );
 }

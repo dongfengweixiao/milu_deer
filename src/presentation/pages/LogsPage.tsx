@@ -1,5 +1,28 @@
-import { Image, Scroll, signal, Text, View } from "nsh";
-import { Input } from "nsh/base";
+import { computed, Image, List, signal, Text, View } from "nsh";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+  Button,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  Icon as LongbridgeIcon,
+  Input,
+  Select,
+  ToggleGroup,
+  ToggleGroupItem,
+  type SelectItem,
+} from "nsh-longbridge";
+import { PageHeader } from "../../ui/PageHeader";
+import { StatusBadge } from "../../ui/StatusBadge";
 import { ASSETS, getFileIcon } from "../assets";
 import { t } from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
@@ -7,37 +30,21 @@ import {
   formatBytes,
   formatLogActionLabel,
   formatTimestamp,
-  getPalette,
-} from "../theme";
+} from "../utils/format";
 
 export interface LogsPageProps {
   store: SyncStore;
 }
 
-const STATUS_OPTS = [
-  { val: null as number | null, getLabel: () => t("logs.statusAll") },
-  { val: 1 as number | null, getLabel: () => t("logs.statusSuccess") },
-  { val: 0 as number | null, getLabel: () => t("logs.statusFailed") },
-];
-
-const DAY_OPTS = [
-  { days: null as number | null, getLabel: () => t("logs.daysAll") },
-  { days: 7 as number | null, getLabel: () => t("logs.days7") },
-  { days: 15 as number | null, getLabel: () => t("logs.days15") },
-  { days: 30 as number | null, getLabel: () => t("logs.days30") },
-];
-
 export function LogsPage(props: LogsPageProps) {
   const { store } = props;
-  const p = () => getPalette(store.darkMode());
   const filterTaskId = signal<number | null>(null);
   const filterStatus = signal<number | null>(null);
   const filterDays = signal<number | null>(null);
   const searchQuery = signal<string>("");
-  const confirmClear = signal<boolean>(false);
 
   const runQuery = () => {
-    store.queryLogs({
+    void store.queryLogs({
       taskId: filterTaskId(),
       status: filterStatus(),
       days: filterDays(),
@@ -46,443 +53,270 @@ export function LogsPage(props: LogsPageProps) {
     });
   };
 
-  return (
-    <View testID="logs-page" style={{ flex: 1, padding: 20, gap: 14 }}>
-      {/* Header */}
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <View style={{ gap: 2 }}>
-          <Text
-            style={{
-              fontSize: 20,
-              fontWeight: "700",
-              color: p().textPrimary,
-            }}
-          >
-            {t("logs.title")}
-          </Text>
-          <Text style={{ fontSize: 12, color: p().textMuted }}>
-            {t("logs.totalCount", { count: String(store.logs().length) })}
-          </Text>
-        </View>
+  const statusValue = () => {
+    const s = filterStatus();
+    if (s === 1) return "1";
+    if (s === 0) return "0";
+    return "all";
+  };
 
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          <View
-            testID="btn-export-logs"
-            onPress={() => store.exportLogs()}
-            style={{
-              paddingHorizontal: 12,
-              paddingVertical: 7,
-              borderRadius: 8,
-              backgroundColor: p().surface,
-              borderWidth: 1,
-              borderColor: p().borderStrong,
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: "600",
-                color: p().textPrimary,
-              }}
+  const daysValue = () => {
+    const d = filterDays();
+    return d === null ? "all" : String(d);
+  };
+
+  const taskItems = computed<SelectItem[]>(() => [
+    { value: "all", title: t("logs.allTasks") },
+    ...store.tasks().map((task) => ({
+      value: String(task.id),
+      title: task.name,
+    })),
+  ]);
+
+  return (
+    <View testID="logs-page" class="flex-1 p-5 gap-3.5 bg-background">
+      <PageHeader
+        title={t("logs.title")}
+        subtitle={t("logs.totalCount", { count: String(store.logs().length) })}
+        actions={
+          <>
+            <Button
+              testID="btn-export-logs"
+              variant="outline"
+              size="sm"
+              icon="download"
+              onPress={() => void store.exportLogs()}
             >
               {t("logs.exportBtn")}
-            </Text>
-          </View>
+            </Button>
 
-          {confirmClear() ? (
-            <View style={{ flexDirection: "row", gap: 6 }}>
-              <View
-                testID="btn-confirm-clear-logs"
-                onPress={() => {
-                  store.clearLogs();
-                  confirmClear.set(false);
-                }}
-                style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 7,
-                  borderRadius: 8,
-                  backgroundColor: p().danger,
-                }}
-              >
-                <Text
-                  style={{ fontSize: 12, fontWeight: "600", color: "#FFFFFF" }}
+            <AlertDialog
+              trigger={
+                <Button
+                  testID="btn-clear-logs"
+                  variant="destructive"
+                  size="sm"
+                  icon="trash-2"
                 >
-                  {t("logs.confirmClearBtn")}
-                </Text>
-              </View>
-              <View
-                onPress={() => confirmClear.set(false)}
-                style={{
-                  paddingHorizontal: 10,
-                  paddingVertical: 7,
-                  borderRadius: 8,
-                  backgroundColor: p().surfaceAlt,
-                }}
-              >
-                <Text style={{ fontSize: 12, color: p().textSecondary }}>
-                  {t("common.cancel")}
-                </Text>
-              </View>
-            </View>
-          ) : (
-            <View
-              testID="btn-clear-logs"
-              onPress={() => confirmClear.set(true)}
-              style={{
-                paddingHorizontal: 12,
-                paddingVertical: 7,
-                borderRadius: 8,
-                backgroundColor: p().dangerSoft,
-              }}
+                  {t("logs.clearBtn")}
+                </Button>
+              }
             >
-              <Text
-                style={{ fontSize: 12, fontWeight: "600", color: p().danger }}
-              >
-                {t("logs.clearBtn")}
-              </Text>
-            </View>
-          )}
-        </View>
-      </View>
+              <AlertDialogContent size="sm">
+                <AlertDialogHeader>
+                  <AlertDialogMedia>
+                    <LongbridgeIcon name="trash-2" />
+                  </AlertDialogMedia>
+                  <AlertDialogTitle>
+                    {t("logs.confirmClearBtn")}
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {t("logs.totalCount", {
+                      count: String(store.logs().length),
+                    })}
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+                  <AlertDialogAction
+                    testID="btn-confirm-clear-logs"
+                    variant="destructive"
+                    onPress={() => void store.clearLogs()}
+                  >
+                    {t("logs.confirmClearBtn")}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </>
+        }
+      />
 
       {/* Filter Bar */}
-      <View
-        style={{
-          padding: 12,
-          borderRadius: 10,
-          backgroundColor: p().surface,
-          borderWidth: 1,
-          borderColor: p().border,
-          gap: 10,
-        }}
-      >
-        <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-          <View style={{ flex: 1 }}>
+      <View class="p-3 rounded-lg bg-card border border-border gap-2.5">
+        <View class="flex-row gap-2 items-center">
+          <View class="flex-1">
             <Input
-              testID="input-search-logs"
+              cleanable
+              inputTestID="input-search-logs"
+              role="search"
+              size="sm"
               value={searchQuery()}
               placeholder={t("logs.searchPlaceholder")}
-              onChange={(e) => {
-                searchQuery.set(e.value);
+              accessibilityLabel={t("logs.searchPlaceholder")}
+              onChange={({ value }) => {
+                searchQuery.set(value);
                 runQuery();
               }}
             />
           </View>
 
-          {STATUS_OPTS.map((opt) => (
-            <View
-              onPress={() => {
-                filterStatus.set(opt.val);
-                runQuery();
-              }}
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 7,
-                borderRadius: 6,
-                backgroundColor:
-                  filterStatus() === opt.val ? p().primarySoft : p().surfaceAlt,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontWeight: "600",
-                  color:
-                    filterStatus() === opt.val ? p().primary : p().textSecondary,
-                }}
-              >
-                {opt.getLabel()}
-              </Text>
-            </View>
-          ))}
+          <ToggleGroup
+            variant="outline"
+            size="sm"
+            role="radiogroup"
+            value={[statusValue()]}
+            accessibilityLabel={t("logs.colStatus")}
+            onChange={({ value }) => {
+              const next = value[0];
+              if (!next) return;
+              filterStatus.set(next === "1" ? 1 : next === "0" ? 0 : null);
+              runQuery();
+            }}
+          >
+            <ToggleGroupItem value="all">
+              {t("logs.statusAll")}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="1">
+              {t("logs.statusSuccess")}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="0">
+              {t("logs.statusFailed")}
+            </ToggleGroupItem>
+          </ToggleGroup>
         </View>
 
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 8,
-          }}
-        >
-          <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-            <Text style={{ fontSize: 11, color: p().textMuted }}>
+        <View class="flex-row items-center justify-between flex-wrap gap-2">
+          <View class="flex-row gap-2 items-center">
+            <Text class="text-xs text-muted-foreground">
               {t("logs.timeRangeLabel")}
             </Text>
-            {DAY_OPTS.map((d) => (
-              <View
-                onPress={() => {
-                  filterDays.set(d.days);
-                  runQuery();
-                }}
-                style={{
-                  paddingHorizontal: 8,
-                  paddingVertical: 4,
-                  borderRadius: 6,
-                  backgroundColor:
-                    filterDays() === d.days ? p().primarySoft : p().surfaceAlt,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 11,
-                    fontWeight: "600",
-                    color:
-                      filterDays() === d.days ? p().primary : p().textSecondary,
-                  }}
-                >
-                  {d.getLabel()}
-                </Text>
-              </View>
-            ))}
-          </View>
-
-          <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-            <View
-              onPress={() => {
-                filterTaskId.set(null);
+            <ToggleGroup
+              variant="outline"
+              size="xs"
+              role="radiogroup"
+              value={[daysValue()]}
+              accessibilityLabel={t("logs.timeRangeLabel")}
+              onChange={({ value }) => {
+                const next = value[0];
+                if (!next) return;
+                filterDays.set(
+                  next === "all" ? null : Number.parseInt(next, 10),
+                );
                 runQuery();
               }}
-              style={{
-                paddingHorizontal: 8,
-                paddingVertical: 4,
-                borderRadius: 6,
-                backgroundColor:
-                  filterTaskId() === null ? p().primarySoft : p().surfaceAlt,
-              }}
             >
-              <Text
-                style={{
-                  fontSize: 11,
-                  color:
-                    filterTaskId() === null ? p().primary : p().textSecondary,
-                }}
-              >
-                {t("logs.allTasks")}
-              </Text>
-            </View>
-            {store.tasks().map((task) => (
-              <View
-                onPress={() => {
-                  filterTaskId.set(task.id);
-                  runQuery();
-                }}
-                style={{
-                  paddingHorizontal: 8,
-                  paddingVertical: 4,
-                  borderRadius: 6,
-                  backgroundColor:
-                    filterTaskId() === task.id
-                      ? p().primarySoft
-                      : p().surfaceAlt,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 11,
-                    color:
-                      filterTaskId() === task.id
-                        ? p().primary
-                        : p().textSecondary,
-                  }}
-                >
-                  {task.name}
-                </Text>
-              </View>
-            ))}
+              <ToggleGroupItem value="all">{t("logs.daysAll")}</ToggleGroupItem>
+              <ToggleGroupItem value="7">{t("logs.days7")}</ToggleGroupItem>
+              <ToggleGroupItem value="15">{t("logs.days15")}</ToggleGroupItem>
+              <ToggleGroupItem value="30">{t("logs.days30")}</ToggleGroupItem>
+            </ToggleGroup>
           </View>
+
+          <Select
+            triggerTestID="logs-task-filter-select"
+            size="xs"
+            class="w-44"
+            items={taskItems()}
+            value={filterTaskId() === null ? "all" : String(filterTaskId())}
+            accessibilityLabel={t("logs.colTask")}
+            onChange={({ value }) => {
+              if (!value || value === "all") {
+                filterTaskId.set(null);
+              } else {
+                filterTaskId.set(Number.parseInt(value, 10) || null);
+              }
+              runQuery();
+            }}
+          />
         </View>
       </View>
 
-      {/* Log Table */}
-      <View
-        style={{
-          flex: 1,
-          borderRadius: 12,
-          backgroundColor: p().surface,
-          borderWidth: 1,
-          borderColor: p().border,
-          overflow: "hidden",
-        }}
-      >
-        {/* Table Header */}
-        <View
-          style={{
-            flexDirection: "row",
-            paddingHorizontal: 14,
-            paddingVertical: 10,
-            backgroundColor: p().surfaceAlt,
-            borderBottomWidth: 1,
-            borderBottomColor: p().border,
-          }}
-        >
-          <Text
-            style={{
-              flex: 2.2,
-              fontSize: 11,
-              fontWeight: "700",
-              color: p().textMuted,
-            }}
-          >
+      {/* Virtualized Log Table */}
+      <View class="flex-1 rounded-lg bg-card border border-border overflow-hidden">
+        <View class="flex-row px-3.5 py-2.5 bg-muted border-b border-border">
+          <Text class="flex-[2.2] text-xs font-semibold text-muted-foreground">
             {t("logs.colFileName")}
           </Text>
-          <Text
-            style={{
-              flex: 1.2,
-              fontSize: 11,
-              fontWeight: "700",
-              color: p().textMuted,
-            }}
-          >
+          <Text class="flex-[1.2] text-xs font-semibold text-muted-foreground">
             {t("logs.colTask")}
           </Text>
-          <Text
-            style={{
-              flex: 0.9,
-              fontSize: 11,
-              fontWeight: "700",
-              color: p().textMuted,
-            }}
-          >
+          <Text class="flex-[0.9] text-xs font-semibold text-muted-foreground">
             {t("logs.colEvent")}
           </Text>
-          <Text
-            style={{
-              flex: 0.8,
-              fontSize: 11,
-              fontWeight: "700",
-              color: p().textMuted,
-            }}
-          >
+          <Text class="flex-[0.8] text-xs font-semibold text-muted-foreground">
             {t("logs.colStatus")}
           </Text>
-          <Text
-            style={{
-              flex: 1.3,
-              fontSize: 11,
-              fontWeight: "700",
-              color: p().textMuted,
-            }}
-          >
+          <Text class="flex-[1.3] text-xs font-semibold text-muted-foreground">
             {t("logs.colTime")}
           </Text>
         </View>
 
-        <Scroll style={{ flex: 1 }}>
-          {store.logs().length === 0 ? (
-            <View style={{ alignItems: "center", paddingVertical: 54, gap: 10 }}>
-              <Image
-                src={
-                  searchQuery().trim()
-                    ? store.darkMode()
-                      ? ASSETS.empty.noSearchDark
-                      : ASSETS.empty.noSearchLight
-                    : store.darkMode()
-                      ? ASSETS.empty.noLogDark
-                      : ASSETS.empty.noLogLight
-                }
-                style={{ width: 120, height: 100 }}
-              />
-              <Text style={{ fontSize: 13, color: p().textMuted }}>
-                {searchQuery().trim()
-                  ? t("logs.emptySearch")
-                  : t("logs.emptyAll")}
-              </Text>
-            </View>
-          ) : (
-            <View>
-              {store.logs().map((row) => (
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    paddingHorizontal: 14,
-                    paddingVertical: 10,
-                    borderBottomWidth: 1,
-                    borderBottomColor: p().border,
-                  }}
-                >
-                  <View
-                    style={{
-                      flex: 2.2,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 8,
-                    }}
-                  >
-                    <Image
-                      src={getFileIcon(row.name, row.isDir)}
-                      style={{ width: 20, height: 20 }}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          fontWeight: "600",
-                          color: p().textPrimary,
-                          numberOfLines: 1,
-                        }}
-                      >
-                        {row.name}
-                      </Text>
-                      <Text
-                        style={{
-                          fontSize: 10,
-                          color: p().textMuted,
-                          numberOfLines: 1,
-                        }}
-                      >
-                        {row.isDir ? t("common.folder") : formatBytes(row.fileSize)}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text
-                    style={{
-                      flex: 1.2,
-                      fontSize: 12,
-                      color: p().textSecondary,
-                      numberOfLines: 1,
-                    }}
-                  >
-                    {row.taskName}
+        <List
+          testID="logs-virtual-list"
+          class="flex-1"
+          each={store.logs()}
+          estimatedItemSize={52}
+          keyExtractor={(row) => String(row.id)}
+          empty={
+            <Empty testID="logs-empty-state" class="flex-1 py-12">
+              <EmptyHeader>
+                <EmptyMedia>
+                  <Image
+                    src={
+                      searchQuery().trim()
+                        ? store.darkMode()
+                          ? ASSETS.empty.noSearchDark
+                          : ASSETS.empty.noSearchLight
+                        : store.darkMode()
+                          ? ASSETS.empty.noLogDark
+                          : ASSETS.empty.noLogLight
+                    }
+                    class="w-[120px] h-[100px]"
+                  />
+                </EmptyMedia>
+                <EmptyDescription>
+                  {searchQuery().trim()
+                    ? t("logs.emptySearch")
+                    : t("logs.emptyAll")}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          }
+        >
+          {(row) => (
+            <View class="flex-row items-center px-3.5 py-2.5 border-b border-border">
+              <View class="flex-[2.2] flex-row items-center gap-2 pr-2">
+                <Image
+                  src={getFileIcon(row().name, row().isDir)}
+                  class="w-5 h-5"
+                />
+                <View class="flex-1">
+                  <Text class="text-xs font-semibold text-foreground truncate">
+                    {row().name}
                   </Text>
-
-                  <Text
-                    style={{ flex: 0.9, fontSize: 12, color: p().textPrimary }}
-                  >
-                    {formatLogActionLabel(row.actionCode, row.actionLabel)}
-                  </Text>
-
-                  <View style={{ flex: 0.8 }}>
-                    <Text
-                      style={{
-                        fontSize: 12,
-                        fontWeight: "600",
-                        color: row.status === 1 ? p().success : p().danger,
-                      }}
-                    >
-                      {row.status === 1 ? t("common.success") : t("common.failed")}
-                    </Text>
-                  </View>
-
-                  <Text
-                    style={{ flex: 1.3, fontSize: 11, color: p().textMuted }}
-                  >
-                    {formatTimestamp(row.createdAt)}
+                  <Text class="text-[11px] text-muted-foreground truncate">
+                    {row().isDir
+                      ? t("common.folder")
+                      : formatBytes(row().fileSize)}
                   </Text>
                 </View>
-              ))}
+              </View>
+
+              <Text class="flex-[1.2] text-xs text-muted-foreground truncate pr-2">
+                {row().taskName}
+              </Text>
+
+              <Text class="flex-[0.9] text-xs text-foreground truncate">
+                {formatLogActionLabel(row().actionCode, row().actionLabel)}
+              </Text>
+
+              <View class="flex-[0.8] items-start">
+                <StatusBadge
+                  tone={row().status === 1 ? "success" : "danger"}
+                  label={
+                    row().status === 1 ? t("common.success") : t("common.failed")
+                  }
+                  presentation="dot"
+                />
+              </View>
+
+              <Text class="flex-[1.3] text-xs text-muted-foreground truncate">
+                {formatTimestamp(row().createdAt)}
+              </Text>
             </View>
           )}
-        </Scroll>
+        </List>
       </View>
     </View>
   );

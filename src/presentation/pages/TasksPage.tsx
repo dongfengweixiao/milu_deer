@@ -9,11 +9,14 @@ import {
   type Accessor,
   type Signal,
 } from "nsh";
+import { Icon } from "nsh-icon";
+import { Pencil } from "nsh-icon-lucide";
+import { Button, Separator } from "nsh-longbridge";
 import type { NasAccountDto, SyncTaskDto } from "../../adapters/syncGateway";
+import { PageHeader } from "../../ui/PageHeader";
 import { ASSETS } from "../assets";
 import { t } from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
-import { getPalette } from "../theme";
 import { OnboardingGuide } from "./tasks/OnboardingGuide";
 import { TaskCard } from "./tasks/TaskCard";
 
@@ -68,7 +71,6 @@ interface DeviceGroupSectionProps {
 function DeviceGroupSection(props: DeviceGroupSectionProps) {
   const { store, openMenuTaskId, confirmDeleteId } = props;
   const deviceId = untracked(() => props.group().deviceId);
-  const p = () => getPalette(store.darkMode());
 
   const nasName = computed(() => props.group().nasName);
   const connLabel = computed(() => props.group().connLabel);
@@ -77,50 +79,25 @@ function DeviceGroupSection(props: DeviceGroupSectionProps) {
   const groupTasks = computed(() => props.group().tasks);
 
   return (
-    <View testID={`device-group-${deviceId}`} style={{ gap: 12 }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 8,
-          paddingHorizontal: 2,
-        }}
-      >
-        <Image
-          src={ASSETS.files.localNasIcon}
-          style={{ width: 16, height: 16 }}
-        />
-        <Text
-          style={{
-            fontSize: 13,
-            fontWeight: "600",
-            color: p().textPrimary,
-          }}
-        >
-          {nasName()}
-        </Text>
-        <Text style={{ fontSize: 12, color: p().textMuted }}>
-          {connLabel()}
-        </Text>
-        <View
-          style={{
-            width: 1,
-            height: 10,
-            backgroundColor: p().borderStrong,
-          }}
-        />
-        <Text style={{ fontSize: 12, color: p().textMuted }}>
-          {endpoint()}
-        </Text>
-        <View
+    <View testID={`device-group-${deviceId}`} class="gap-3">
+      <View class="flex-row items-center gap-2 px-0.5">
+        <Image src={ASSETS.files.localNasIcon} class="w-4 h-4" />
+        <Text class="text-sm font-semibold text-foreground">{nasName()}</Text>
+        <Text class="text-xs text-muted-foreground">{connLabel()}</Text>
+        <Separator orientation="vertical" class="h-3" />
+        <Text class="text-xs text-muted-foreground">{endpoint()}</Text>
+        <Button
+          variant="ghost"
+          size="xs"
+          iconOnly
+          accessibilityLabel={t("connect.title")}
           onPress={() => store.openConnectModal()}
-          style={{ paddingHorizontal: 4, paddingVertical: 2 }}
         >
-          <Text style={{ fontSize: 12, color: p().textMuted }}>✎</Text>
-        </View>
+          <Icon icon={Pencil} size={12} class="text-muted-foreground" />
+        </Button>
       </View>
 
-      <View style={{ gap: 14 }}>
+      <View class="gap-3.5">
         <Each of={groupTasks()} key={(t) => t.id}>
           {(task) => (
             <TaskCard
@@ -139,14 +116,11 @@ function DeviceGroupSection(props: DeviceGroupSectionProps) {
 
 export function TasksPage(props: TasksPageProps) {
   const { store } = props;
-  const p = () => getPalette(store.darkMode());
   const openMenuTaskId = signal<number | null>(null);
   const confirmDeleteId = signal<number | null>(null);
 
   const isOnboarding = computed(() => store.tasks().length === 0);
 
-  // Group sync tasks by server unique device ID (`account.nasId`),
-  // reusing unchanged group and task-list references so refreshes only update affected cards.
   const deviceGroups = computed<DeviceTaskGroup[]>((prev) => {
     const accMap = new Map<number, NasAccountDto>();
     for (const acc of store.accounts()) {
@@ -212,30 +186,14 @@ export function TasksPage(props: TasksPageProps) {
   });
 
   return (
-    <View testID="tasks-page" style={{ flex: 1, padding: 20, gap: 16 }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <Text
-          style={{
-            fontSize: 16,
-            fontWeight: "700",
-            color: p().textPrimary,
-          }}
-        >
-          {t("tasks.title")}
-        </Text>
-      </View>
+    <View testID="tasks-page" class="flex-1 p-5 gap-4 bg-background">
+      <PageHeader title={t("tasks.title")} />
 
       <If
         when={isOnboarding()}
         else={
-          <Scroll testID="tasks-list-scroll" style={{ flex: 1 }}>
-            <View style={{ gap: 20, paddingBottom: 24 }}>
+          <Scroll testID="tasks-list-scroll" class="flex-1">
+            <View class="gap-5 pb-6">
               <Each of={deviceGroups()} key={(g) => g.deviceId}>
                 {(group) => (
                   <DeviceGroupSection

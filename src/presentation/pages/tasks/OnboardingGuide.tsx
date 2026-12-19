@@ -1,8 +1,10 @@
 import { Image, openUrl, signal, Text, View } from "nsh";
+import { Icon } from "nsh-icon";
+import { ExternalLink } from "nsh-icon-lucide";
+import { Button, Stepper, StepperItem } from "nsh-longbridge";
 import { ASSETS } from "../../assets";
 import { t } from "../../i18n";
 import type { SyncStore } from "../../state/createSyncStore";
-import { getPalette } from "../../theme";
 
 const GUIDE_HELP_URL = "https://help.fnnas.com/articles/v1/sync/how-to-use";
 
@@ -36,7 +38,6 @@ export interface OnboardingGuideProps {
 
 export function OnboardingGuide(props: OnboardingGuideProps) {
   const { store } = props;
-  const p = () => getPalette(store.darkMode());
   const guideStep = signal<number>(0);
 
   const currentGuideImage = () => {
@@ -61,202 +62,100 @@ export function OnboardingGuide(props: OnboardingGuideProps) {
   return (
     <View
       testID="tasks-empty-state"
-      style={{
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: 44,
-        paddingBottom: 24,
-      }}
+      class="flex-1 items-center justify-center px-10 pb-6"
     >
-      <View style={{ width: 616, gap: 18 }}>
+      <View class="w-[616px] gap-4">
+        <Stepper
+          step={guideStep() + 1}
+          selectable
+          onChange={({ step }) => guideStep.set(Math.max(0, step - 1))}
+          accessibilityLabel={t("tasks.title")}
+        >
+          <StepperItem step={1}>{t("tasks.guide.step1Title")}</StepperItem>
+          <StepperItem step={2}>{t("tasks.guide.step2Title")}</StepperItem>
+          <StepperItem step={3}>{t("tasks.guide.step3Title")}</StepperItem>
+        </Stepper>
+
         <View
           testID={`guide-card-step-${guideStep() + 1}`}
-          style={{
-            width: 616,
-            height: 264,
-            borderRadius: 8,
-            borderWidth: 1,
-            borderColor: p().border,
-            backgroundColor: p().surface,
-            overflow: "hidden",
-          }}
+          class="w-[616px] h-[264px] rounded-lg border border-border bg-card overflow-hidden"
         >
-          <Image
-            src={currentGuideImage()}
-            style={{ width: 616, height: 264 }}
-          />
+          <Image src={currentGuideImage()} class="w-[616px] h-[264px]" />
 
-          <View
-            style={{
-              position: "absolute",
-              top: 22,
-              left: 22,
-              gap: 4,
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: "600",
-                color: p().textMuted,
-                marginBottom: 4,
-              }}
-            >
+          <View class="absolute top-5 left-5 gap-1">
+            <Text class="text-xs font-semibold text-muted-foreground mb-1">
               {GUIDE_STEPS[guideStep()].getTitle()}
             </Text>
-            <Text
-              style={{
-                fontSize: 15,
-                fontWeight: "700",
-                color: p().textPrimary,
-              }}
-            >
+            <Text class="text-sm font-bold text-foreground">
               {GUIDE_STEPS[guideStep()].getDesc1()}
             </Text>
-            <Text
-              style={{
-                fontSize: 15,
-                fontWeight: "700",
-                color: p().textPrimary,
-              }}
-            >
+            <Text class="text-sm font-bold text-foreground">
               {GUIDE_STEPS[guideStep()].getDesc2()}
             </Text>
           </View>
 
-          <View
-            style={{
-              position: "absolute",
-              bottom: 18,
-              left: 22,
-            }}
-          >
+          <View class="absolute bottom-4 left-5">
             <Text
               testID="guide-step-counter"
-              style={{
-                fontSize: 12,
-                fontWeight: "600",
-                color: p().textMuted,
-              }}
+              class="text-xs font-semibold text-muted-foreground"
             >
               {`${guideStep() + 1} / ${GUIDE_STEPS.length}`}
             </Text>
           </View>
         </View>
 
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <View
+        <View class="flex-row items-center justify-between">
+          <Button
             testID="guide-learn-more-btn"
+            variant="link"
+            size="sm"
             onPress={handleLearnMore}
-            style={{ paddingVertical: 6, paddingRight: 8 }}
+            class="px-0 gap-1.5"
           >
-            <Text
-              style={{
-                fontSize: 13,
-                fontWeight: "500",
-                color: p().primary,
-              }}
-            >
+            <Text class="text-sm font-medium text-primary">
               {t("tasks.guide.learnMore")}
             </Text>
-          </View>
+            <Icon icon={ExternalLink} size={13} class="text-primary" />
+          </Button>
 
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <View class="flex-row items-center gap-2.5">
             {guideStep() > 0 ? (
-              <View
+              <Button
                 testID="guide-prev-btn"
+                variant="outline"
+                size="md"
+                class="w-36"
                 onPress={() => guideStep.set(Math.max(0, guideStep() - 1))}
-                style={{
-                  width: 152,
-                  height: 36,
-                  borderRadius: 6,
-                  borderWidth: 1,
-                  borderColor: p().primary,
-                  backgroundColor: "transparent",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
               >
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: "600",
-                    color: p().primary,
-                  }}
-                >
-                  {t("common.prevStep")}
-                </Text>
-              </View>
+                {t("common.prevStep")}
+              </Button>
             ) : null}
 
             {guideStep() < GUIDE_STEPS.length - 1 ? (
-              <View
+              <Button
                 testID="guide-next-btn"
+                variant="default"
+                size="md"
+                class="w-36"
                 onPress={() =>
                   guideStep.set(
                     Math.min(GUIDE_STEPS.length - 1, guideStep() + 1),
                   )
                 }
-                style={{
-                  width: 152,
-                  height: 36,
-                  borderRadius: 6,
-                  backgroundColor: p().primary,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
               >
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: "600",
-                    color: "#FFFFFF",
-                  }}
-                >
-                  {t("common.nextStep")}
-                </Text>
-              </View>
+                {t("common.nextStep")}
+              </Button>
             ) : (
-              <View
+              <Button
                 testID="guide-create-task-btn"
+                variant="default"
+                size="md"
+                icon="plus"
+                class="w-40"
                 onPress={() => store.openConnectModal()}
-                style={{
-                  width: 152,
-                  height: 36,
-                  borderRadius: 6,
-                  backgroundColor: p().primary,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 6,
-                }}
               >
-                <Text
-                  style={{
-                    fontSize: 15,
-                    fontWeight: "700",
-                    color: "#FFFFFF",
-                  }}
-                >
-                  +
-                </Text>
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: "600",
-                    color: "#FFFFFF",
-                  }}
-                >
-                  {t("nav.createTask")}
-                </Text>
-              </View>
+                {t("nav.createTask")}
+              </Button>
             )}
           </View>
         </View>

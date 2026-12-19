@@ -1,24 +1,49 @@
 import {
   computed,
   Image,
-  Overlay,
-  signal,
   Text,
   untracked,
   View,
   type Accessor,
   type Signal,
-  type ViewRef,
 } from "nsh";
+import { Icon } from "nsh-icon";
+import {
+  AlertCircle,
+  Check,
+  Cloud,
+  LogIn,
+  Pause,
+  Play,
+  RefreshCw,
+  ScrollText,
+  Settings,
+  Square,
+  Trash2,
+} from "nsh-icon-lucide";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+  Badge,
+  Button,
+  DropdownMenu,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  Icon as LongbridgeIcon,
+} from "nsh-longbridge";
 import type { NasAccountDto, SyncTaskDto } from "../../../adapters/syncGateway";
 import { ASSETS, formatNasDisplayPath } from "../../assets";
 import { t } from "../../i18n";
 import type { SyncStore } from "../../state/createSyncStore";
-import {
-  formatSyncModeLabel,
-  formatTaskStatus,
-  getPalette,
-} from "../../theme";
+import { formatSyncModeLabel, formatTaskStatus } from "../../utils/format";
 
 export interface TaskCardProps {
   task: Accessor<SyncTaskDto>;
@@ -31,8 +56,6 @@ export interface TaskCardProps {
 export function TaskCard(props: TaskCardProps) {
   const { store, openMenuTaskId, confirmDeleteId } = props;
   const taskId = untracked(() => props.task().id);
-  const p = () => getPalette(store.darkMode());
-  const moreBtnRef = signal<ViewRef | null>(null);
 
   const taskName = computed(() => props.task().name);
   const pcPath = computed(() => props.task().pcPath);
@@ -58,379 +81,255 @@ export function TaskCard(props: TaskCardProps) {
   const menuOpen = computed(() => openMenuTaskId() === taskId);
   const isConfirmDelete = computed(() => confirmDeleteId() === taskId);
 
-  const badgeBg = computed(() => {
+  const badgeToneClass = computed(() => {
     const tone = statusInfo().tone;
-    const pal = p();
-    if (tone === "success") return pal.success;
-    if (tone === "primary") return pal.primary;
-    if (tone === "danger") return pal.danger;
-    return pal.textMuted;
+    if (tone === "success") return "bg-success";
+    if (tone === "primary") return "bg-primary";
+    if (tone === "danger") return "bg-destructive";
+    return "bg-muted-foreground";
   });
 
-  const badgeGlyph = computed(() => {
+  const badgeIcon = computed(() => {
     const tone = statusInfo().tone;
-    if (tone === "success") return "✓";
-    if (isPaused()) return "⏸";
-    if (tone === "danger") return "!";
-    return "↻";
+    if (tone === "success") return Check;
+    if (isPaused()) return Pause;
+    if (tone === "danger") return AlertCircle;
+    return RefreshCw;
   });
 
-  const pauseGlyph = computed(() => (isPaused() ? "▶" : "■"));
+  const pauseIcon = computed(() => (isPaused() ? Play : Square));
 
   return (
     <View
       testID={`task-card-${taskId}`}
-      style={{
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: p().border,
-        backgroundColor: p().surface,
-      }}
+      class="rounded-lg border border-border bg-card"
     >
       {/* Top Row: Folder Icon + Name/Status | Pause/Resume + More (...) */}
-      <View
-        style={{
-          paddingHorizontal: 18,
-          paddingVertical: 14,
-          borderBottomWidth: 1,
-          borderBottomColor: p().border,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 12,
-        }}
-      >
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 12,
-            flex: 1,
-          }}
-        >
-          <View style={{ width: 38, height: 34 }}>
-            <Image
-              src={ASSETS.files.folderIcon}
-              style={{ width: 34, height: 32 }}
-            />
+      <View class="px-4 py-3.5 border-b border-border flex-row items-center justify-between gap-3">
+        <View class="flex-row items-center gap-3 flex-1">
+          <View class="w-[38px] h-[34px]">
+            <Image src={ASSETS.files.folderIcon} class="w-[34px] h-[32px]" />
             <View
-              style={{
-                position: "absolute",
-                right: 0,
-                bottom: 0,
-                width: 15,
-                height: 15,
-                borderRadius: 8,
-                backgroundColor: badgeBg(),
-                borderWidth: 1.5,
-                borderColor: p().surface,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
+              class={`absolute right-0 bottom-0 w-4 h-4 rounded-full border border-card items-center justify-center ${badgeToneClass()}`}
             >
-              <Text
-                style={{
-                  fontSize: 9,
-                  fontWeight: "700",
-                  color: "#FFFFFF",
-                }}
-              >
-                {badgeGlyph()}
-              </Text>
+              <Icon
+                icon={badgeIcon()}
+                size={9}
+                strokeWidth={2.5}
+                class="text-primary-foreground"
+              />
             </View>
           </View>
 
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text
-              style={{
-                fontSize: 14,
-                fontWeight: "700",
-                color: p().textPrimary,
-                numberOfLines: 1,
-              }}
-            >
+          <View class="flex-1 gap-0.5">
+            <Text class="text-sm font-bold text-foreground truncate">
               {taskName()}
             </Text>
             <Text
               testID={`task-status-${taskId}`}
-              style={{
-                fontSize: 12,
-                color: p().textMuted,
-                numberOfLines: 1,
-              }}
+              class="text-xs text-muted-foreground truncate"
             >
               {statusLabel()}
             </Text>
           </View>
         </View>
 
-        {/* Right Controls: Circular Pause/Resume + More Menu (...) */}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <View
+        {/* Right Controls */}
+        <View class="flex-row items-center gap-2">
+          <Button
             testID={`task-toggle-pause-${taskId}`}
+            variant="outline"
+            size="xs"
+            iconOnly
+            accessibilityLabel={
+              isPaused() ? t("tasks.menu.syncNow") : t("taskStatus.paused")
+            }
             onPress={() => {
               openMenuTaskId.set(null);
               if (isPaused()) {
-                store.resumeTask(taskId);
+                void store.resumeTask(taskId);
               } else {
-                store.pauseTask(taskId);
+                void store.pauseTask(taskId);
               }
             }}
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 14,
-              borderWidth: 1.5,
-              borderColor: p().textSecondary,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
+            class="rounded-full"
           >
-            <Text
-              style={{
-                fontSize: 10,
-                fontWeight: "700",
-                color: p().textPrimary,
-              }}
-            >
-              {pauseGlyph()}
-            </Text>
-          </View>
+            <Icon icon={pauseIcon()} size={11} class="text-foreground" />
+          </Button>
 
-          <View
-            ref={(node) => {
-              moreBtnRef.set(node);
+          <DropdownMenu
+            open={menuOpen()}
+            onOpenChange={({ open }) => {
+              if (open) {
+                confirmDeleteId.set(null);
+                openMenuTaskId.set(taskId);
+              } else if (openMenuTaskId() === taskId) {
+                openMenuTaskId.set(null);
+              }
             }}
-            testID={`task-more-btn-${taskId}`}
-            onPress={() => {
-              confirmDeleteId.set(null);
-              openMenuTaskId.set(menuOpen() ? null : taskId);
-            }}
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 14,
-              backgroundColor: menuOpen() ? p().surfaceHover : p().surfaceAlt,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
+            placement="bottom"
+            align="end"
+            trigger={
+              <Button
+                testID={`task-more-btn-${taskId}`}
+                variant="ghost"
+                size="xs"
+                iconOnly
+                icon="ellipsis"
+                accessibilityLabel={t("tasks.menu.taskSettings")}
+                class="rounded-full"
+              />
+            }
           >
-            <Text
-              style={{
-                fontSize: 13,
-                fontWeight: "700",
-                color: p().textPrimary,
-              }}
-            >
-              ···
-            </Text>
-          </View>
+            <DropdownMenuGroup testID={`task-menu-${taskId}`}>
+              <If when={isAccountError()}>
+                <DropdownMenuItem
+                  testID={`task-relogin-btn-${taskId}`}
+                  onSelect={() => {
+                    openMenuTaskId.set(null);
+                    confirmDeleteId.set(null);
+                    const acc =
+                      props.account() ??
+                      store
+                        .accounts()
+                        .find((a) => a.id === props.task().nasAccId) ??
+                      null;
+                    if (acc) {
+                      store.openReloginModal(acc);
+                    } else {
+                      store.openConnectModal();
+                    }
+                  }}
+                >
+                  <Icon icon={LogIn} size={14} class="text-primary" />
+                  <Text class="text-primary font-semibold">
+                    {t("tasks.menu.relogin")}
+                  </Text>
+                </DropdownMenuItem>
+              </If>
+
+              <DropdownMenuItem
+                testID={`task-sync-now-btn-${taskId}`}
+                onSelect={() => {
+                  openMenuTaskId.set(null);
+                  void store.runSyncNow(taskId);
+                }}
+              >
+                <Icon icon={RefreshCw} size={14} />
+                {t("tasks.menu.syncNow")}
+              </DropdownMenuItem>
+
+              <DropdownMenuItem
+                testID={`task-edit-btn-${taskId}`}
+                onSelect={() => {
+                  openMenuTaskId.set(null);
+                  store.openEditTaskWizard(props.task());
+                }}
+              >
+                <Icon icon={Settings} size={14} />
+                {t("tasks.menu.taskSettings")}
+              </DropdownMenuItem>
+
+              <DropdownMenuItem
+                testID={`task-logs-btn-${taskId}`}
+                onSelect={() => {
+                  openMenuTaskId.set(null);
+                  store.openLogsForTask(taskId);
+                }}
+              >
+                <Icon icon={ScrollText} size={14} />
+                {t("tasks.menu.syncLogs")}
+              </DropdownMenuItem>
+
+              <DropdownMenuSeparator />
+
+              <DropdownMenuItem
+                testID={`task-delete-btn-${taskId}`}
+                variant="destructive"
+                onSelect={() => {
+                  openMenuTaskId.set(null);
+                  confirmDeleteId.set(taskId);
+                }}
+              >
+                <Icon icon={Trash2} size={14} class="text-destructive" />
+                {t("tasks.menu.delete")}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenu>
         </View>
       </View>
 
       {/* Bottom 3-Column Info Strip */}
-      <View
-        style={{
-          paddingHorizontal: 18,
-          paddingVertical: 14,
-          flexDirection: "row",
-          alignItems: "flex-start",
-          gap: 16,
-        }}
-      >
-        <View style={{ flex: 1.35, gap: 4 }}>
-          <Text style={{ fontSize: 11, color: p().textMuted }}>
+      <View class="px-4 py-3.5 flex-row items-start gap-4">
+        <View class="flex-[1.35] gap-1">
+          <Text class="text-xs text-muted-foreground">
             {t("tasks.localPath")}
           </Text>
-          <Text
-            style={{
-              fontSize: 13,
-              color: p().textPrimary,
-              numberOfLines: 1,
-            }}
-          >
-            {pcPath()}
-          </Text>
+          <Text class="text-sm text-foreground truncate">{pcPath()}</Text>
         </View>
 
-        <View style={{ flex: 1.35, gap: 4 }}>
-          <Text style={{ fontSize: 11, color: p().textMuted }}>
+        <View class="flex-[1.35] gap-1">
+          <Text class="text-xs text-muted-foreground">
             {t("tasks.nasPath")}
           </Text>
-          <Text
-            style={{
-              fontSize: 13,
-              color: p().textPrimary,
-              numberOfLines: 1,
-            }}
-          >
+          <Text class="text-sm text-foreground truncate">
             {nasDisplayPath()}
           </Text>
         </View>
 
-        <View style={{ width: 136, gap: 4 }}>
-          <Text style={{ fontSize: 11, color: p().textMuted }}>
+        <View class="w-36 gap-1">
+          <Text class="text-xs text-muted-foreground">
             {t("tasks.ruleSettings")}
           </Text>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text style={{ fontSize: 13, color: p().textSecondary }}>
-              {syncModeLabel()}
-            </Text>
+          <View class="flex-row items-center gap-1.5">
+            <Text class="text-sm text-muted-foreground">{syncModeLabel()}</Text>
             <If when={showCloudBadge()}>
-              <Text
+              <View
                 testID={`task-cloud-badge-${taskId}`}
-                style={{ fontSize: 13, color: p().primary }}
+                accessibilityLabel={t("wizard.onDemandSync")}
               >
-                ☁
-              </Text>
+                <Icon icon={Cloud} size={14} class="text-primary" />
+              </View>
             </If>
             <If when={showMirrorBadge()}>
-              <Text style={{ fontSize: 11, color: p().primary }}>
-                {t("mode.mirrorBadge")}
-              </Text>
+              <Badge variant="info">{t("mode.mirrorBadge")}</Badge>
             </If>
           </View>
         </View>
       </View>
 
-      {/* Floating Dropdown Menu rendered in root Overlay */}
-      <If when={menuOpen()}>
-        <Overlay
-          anchor={moreBtnRef()}
-          placement="bottom"
-          align="end"
-          offset={6}
-          margin={8}
-          onPressOutside={() => {
-            openMenuTaskId.set(null);
+      {/* Destructive Delete Confirmation AlertDialog */}
+      <AlertDialog
+        open={isConfirmDelete()}
+        onOpenChange={({ open }) => {
+          if (!open && confirmDeleteId() === taskId) {
             confirmDeleteId.set(null);
-          }}
-          onCancel={() => {
-            openMenuTaskId.set(null);
-            confirmDeleteId.set(null);
-          }}
-        >
-          <View
-            testID={`task-menu-${taskId}`}
-            style={{
-              width: 144,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: p().borderStrong,
-              backgroundColor: p().surfaceAlt,
-              paddingVertical: 6,
-              gap: 2,
-              boxShadow: [{ x: 0, y: 8, blur: 20, color: "rgba(0, 0, 0, 0.28)" }],
-            }}
-          >
-            <If when={isAccountError()}>
-              <View
-                testID={`task-relogin-btn-${taskId}`}
-                onPress={() => {
-                  openMenuTaskId.set(null);
-                  confirmDeleteId.set(null);
-                  const acc =
-                    props.account() ??
-                    store
-                      .accounts()
-                      .find((a) => a.id === props.task().nasAccId) ??
-                    null;
-                  if (acc) {
-                    store.openReloginModal(acc);
-                  } else {
-                    store.openConnectModal();
-                  }
-                }}
-                style={{ paddingHorizontal: 14, paddingVertical: 8 }}
-              >
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: "600",
-                    color: p().primary,
-                  }}
-                >
-                  {t("tasks.menu.relogin")}
-                </Text>
-              </View>
-            </If>
-            <View
-              testID={`task-sync-now-btn-${taskId}`}
+          }
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia>
+              <LongbridgeIcon name="trash-2" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>{t("tasks.menu.confirmDelete")}</AlertDialogTitle>
+            <AlertDialogDescription>{taskName()}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              testID={`task-confirm-delete-btn-${taskId}`}
+              variant="destructive"
               onPress={() => {
-                openMenuTaskId.set(null);
-                store.runSyncNow(taskId);
+                confirmDeleteId.set(null);
+                void store.deleteTask(taskId);
               }}
-              style={{ paddingHorizontal: 14, paddingVertical: 8 }}
             >
-              <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                {t("tasks.menu.syncNow")}
-              </Text>
-            </View>
-            <View
-              testID={`task-edit-btn-${taskId}`}
-              onPress={() => {
-                openMenuTaskId.set(null);
-                store.openEditTaskWizard(props.task());
-              }}
-              style={{ paddingHorizontal: 14, paddingVertical: 8 }}
-            >
-              <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                {t("tasks.menu.taskSettings")}
-              </Text>
-            </View>
-            <View
-              testID={`task-logs-btn-${taskId}`}
-              onPress={() => {
-                openMenuTaskId.set(null);
-                store.openLogsForTask(taskId);
-              }}
-              style={{ paddingHorizontal: 14, paddingVertical: 8 }}
-            >
-              <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                {t("tasks.menu.syncLogs")}
-              </Text>
-            </View>
-            <If
-              when={isConfirmDelete()}
-              else={
-                <View
-                  testID={`task-delete-btn-${taskId}`}
-                  onPress={() => confirmDeleteId.set(taskId)}
-                  style={{ paddingHorizontal: 14, paddingVertical: 8 }}
-                >
-                  <Text style={{ fontSize: 13, color: p().danger }}>
-                    {t("tasks.menu.delete")}
-                  </Text>
-                </View>
-              }
-            >
-              <View
-                testID={`task-confirm-delete-btn-${taskId}`}
-                onPress={() => {
-                  openMenuTaskId.set(null);
-                  confirmDeleteId.set(null);
-                  store.deleteTask(taskId);
-                }}
-                style={{
-                  paddingHorizontal: 14,
-                  paddingVertical: 8,
-                  backgroundColor: p().dangerSoft,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: "700",
-                    color: p().danger,
-                  }}
-                >
-                  {t("tasks.menu.confirmDelete")}
-                </Text>
-              </View>
-            </If>
-          </View>
-        </Overlay>
-      </If>
+              {t("tasks.menu.delete")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </View>
   );
 }

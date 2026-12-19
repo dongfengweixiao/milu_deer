@@ -1,5 +1,14 @@
-import { Image, Scroll, signal, Text, View, type Accessor } from "nsh";
-import { Input } from "nsh/base";
+import { Image, signal, Text, View, type Accessor } from "nsh";
+import { Icon } from "nsh-icon";
+import { ChevronRight, CornerLeftUp, FolderPlus, X } from "nsh-icon-lucide";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  Input,
+  ScrollArea,
+  Spinner,
+} from "nsh-longbridge";
 import type {
   NasAccountDto,
   RemoteDirEntryDto,
@@ -7,7 +16,6 @@ import type {
 import { ASSETS, formatNasDisplayPath } from "../../assets";
 import { t } from "../../i18n";
 import type { SyncStore } from "../../state/createSyncStore";
-import { getPalette } from "../../theme";
 
 export interface NasFolderPickerModalProps {
   store: SyncStore;
@@ -20,7 +28,6 @@ export interface NasFolderPickerModalProps {
 
 export function NasFolderPickerModal(props: NasFolderPickerModalProps) {
   const { store } = props;
-  const p = () => getPalette(store.darkMode());
 
   const remoteTab = signal<"mine" | "team">("mine");
   const remoteBrowsePath = signal<string>("");
@@ -83,480 +90,272 @@ export function NasFolderPickerModal(props: NasFolderPickerModalProps) {
   };
 
   return (
-    <View
-      testID="nas-folder-picker-modal"
-      style={{
-        position: "absolute",
-        top: 0,
-        right: 0,
-        bottom: 0,
-        left: 0,
-        backgroundColor: "rgba(0, 0, 0, 0.45)",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 20,
-      }}
-    >
-      <View
-        style={{
-          width: 620,
-          height: 480,
-          backgroundColor: p().surface,
-          borderRadius: 10,
-          borderWidth: 1,
-          borderColor: p().borderStrong,
-          padding: 20,
-          gap: 14,
-          flexDirection: "column",
+    <>
+      <Dialog
+        open={true}
+        accessibilityLabel={t("wizard.nasPickerTitle")}
+        onOpenChange={({ open }) => {
+          if (!open) props.onClose();
         }}
       >
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <Text
-            style={{ fontSize: 15, fontWeight: "700", color: p().textPrimary }}
-          >
-            {t("wizard.nasPickerTitle")}
-          </Text>
-          <View
-            testID="close-nas-picker-modal"
-            onPress={props.onClose}
-            style={{
-              width: 28,
-              height: 28,
-              borderRadius: 6,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text style={{ fontSize: 16, color: p().textSecondary }}>×</Text>
-          </View>
-        </View>
-
-        <View
-          style={{
-            flex: 1,
-            flexDirection: "row",
-            borderRadius: 8,
-            borderWidth: 1,
-            borderColor: p().border,
-            overflow: "hidden",
-          }}
+        <DialogContent
+          showCloseButton={false}
+          class="p-0 gap-0 overflow-hidden max-w-none w-auto"
         >
           <View
-            style={{
-              width: 146,
-              borderRightWidth: 1,
-              borderRightColor: p().border,
-              padding: 10,
-              gap: 6,
-            }}
+            testID="nas-folder-picker-modal"
+            class="w-[620px] h-[480px] bg-card p-5 gap-3.5 flex-col"
           >
-            <View
-              testID="nas-picker-tab-mine"
-              onPress={() => {
-                remoteTab.set("mine");
-                void loadRemoteDirs("", false);
-              }}
-              style={{
-                paddingHorizontal: 12,
-                paddingVertical: 9,
-                borderRadius: 6,
-                backgroundColor:
-                  remoteTab() === "mine" ? p().primarySoft : "transparent",
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 13,
-                  fontWeight: remoteTab() === "mine" ? "600" : "500",
-                  color:
-                    remoteTab() === "mine"
-                      ? p().textPrimary
-                      : p().textSecondary,
-                }}
-              >
-                {t("nasPath.myFiles")}
+            <View class="flex-row items-center justify-between">
+              <Text class="text-sm font-bold text-foreground">
+                {t("wizard.nasPickerTitle")}
               </Text>
+              <Button
+                testID="close-nas-picker-modal"
+                variant="ghost"
+                size="xs"
+                iconOnly
+                accessibilityLabel={t("common.cancel")}
+                onPress={props.onClose}
+              >
+                <Icon icon={X} size={15} class="text-muted-foreground" />
+              </Button>
             </View>
 
-            <View
-              testID="nas-picker-tab-team"
-              onPress={() => {
-                remoteTab.set("team");
-                void loadRemoteDirs("", true);
-              }}
-              style={{
-                paddingHorizontal: 12,
-                paddingVertical: 9,
-                borderRadius: 6,
-                backgroundColor:
-                  remoteTab() === "team" ? p().primarySoft : "transparent",
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 13,
-                  fontWeight: remoteTab() === "team" ? "600" : "500",
-                  color:
-                    remoteTab() === "team"
-                      ? p().textPrimary
-                      : p().textSecondary,
-                }}
-              >
-                {t("nasPath.teamFiles")}
-              </Text>
-            </View>
-          </View>
-
-          <View style={{ flex: 1, padding: 10, gap: 6 }}>
-            {remoteBrowsePath() ? (
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  paddingHorizontal: 8,
-                  paddingVertical: 6,
-                  borderRadius: 6,
-                  backgroundColor: p().surfaceAlt,
-                }}
-              >
-                <Text
-                  style={{
-                    flex: 1,
-                    fontSize: 11,
-                    color: p().textSecondary,
-                    numberOfLines: 1,
-                  }}
-                >
-                  {formatNasDisplayPath(remoteBrowsePath())}
-                </Text>
-                <View
+            <View class="flex-1 flex-row rounded-lg border border-border overflow-hidden">
+              <View class="w-36 border-r border-border p-2.5 gap-1.5">
+                <Button
+                  testID="nas-picker-tab-mine"
+                  variant={remoteTab() === "mine" ? "secondary" : "ghost"}
+                  size="sm"
+                  selected={remoteTab() === "mine"}
+                  class="w-full justify-start"
                   onPress={() => {
-                    const cur = remoteBrowsePath();
-                    const parts = cur.split("/");
-                    if (parts.length <= 3) {
-                      void loadRemoteDirs("", remoteTab() === "team");
-                    } else {
-                      void loadRemoteDirs(
-                        parts.slice(0, -1).join("/"),
-                        remoteTab() === "team",
-                      );
-                    }
+                    remoteTab.set("mine");
+                    void loadRemoteDirs("", false);
                   }}
                 >
-                  <Text
-                    style={{
-                      fontSize: 11,
-                      fontWeight: "600",
-                      color: p().primary,
-                    }}
-                  >
-                    {t("wizard.goUp")}
-                  </Text>
-                </View>
+                  {t("nasPath.myFiles")}
+                </Button>
+
+                <Button
+                  testID="nas-picker-tab-team"
+                  variant={remoteTab() === "team" ? "secondary" : "ghost"}
+                  size="sm"
+                  selected={remoteTab() === "team"}
+                  class="w-full justify-start"
+                  onPress={() => {
+                    remoteTab.set("team");
+                    void loadRemoteDirs("", true);
+                  }}
+                >
+                  {t("nasPath.teamFiles")}
+                </Button>
               </View>
-            ) : null}
 
-            <Scroll style={{ flex: 1 }}>
-              <View style={{ gap: 4 }}>
-                {remoteLoading() ? (
-                  <Text
-                    style={{ fontSize: 12, color: p().textMuted, padding: 12 }}
-                  >
-                    {t("wizard.loadingNasFolders")}
-                  </Text>
-                ) : remoteEntries().filter((e) => e.isDir).length === 0 ? (
-                  <Text
-                    style={{ fontSize: 12, color: p().textMuted, padding: 12 }}
-                  >
-                    {t("wizard.emptyNasFolders")}
-                  </Text>
-                ) : (
-                  remoteEntries()
-                    .filter((e) => e.isDir)
-                    .map((entry) => {
-                      const isSelected = () =>
-                        pendingNasSelection() === entry.path;
-                      return (
-                        <View
-                          onPress={() => pendingNasSelection.set(entry.path)}
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            gap: 8,
-                            paddingHorizontal: 10,
-                            paddingVertical: 8,
-                            borderRadius: 6,
-                            backgroundColor: isSelected()
-                              ? p().primarySoft
-                              : "transparent",
-                          }}
-                        >
-                          <View
-                            onPress={() =>
-                              void loadRemoteDirs(
-                                entry.path,
-                                remoteTab() === "team",
-                              )
-                            }
-                            style={{
-                              width: 20,
-                              height: 20,
-                              alignItems: "center",
-                              justifyContent: "center",
-                            }}
-                          >
-                            <Text style={{ fontSize: 12, color: p().textMuted }}>
-                              {">"}
-                            </Text>
-                          </View>
-                          <Image
-                            src={ASSETS.files.folderIcon}
-                            style={{ width: 20, height: 20 }}
-                          />
-                          <Text
-                            style={{
-                              flex: 1,
-                              fontSize: 13,
-                              fontWeight: isSelected() ? "600" : "400",
-                              color: p().textPrimary,
-                              numberOfLines: 1,
-                            }}
-                          >
-                            {entry.name}
-                          </Text>
-                        </View>
-                      );
-                    })
-                )}
+              <View class="flex-1 p-2.5 gap-1.5">
+                {remoteBrowsePath() ? (
+                  <View class="flex-row items-center justify-between px-2 py-1.5 rounded-md bg-muted gap-2">
+                    <Text class="flex-1 text-xs text-muted-foreground truncate">
+                      {formatNasDisplayPath(remoteBrowsePath())}
+                    </Text>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onPress={() => {
+                        const cur = remoteBrowsePath();
+                        const parts = cur.split("/");
+                        if (parts.length <= 3) {
+                          void loadRemoteDirs("", remoteTab() === "team");
+                        } else {
+                          void loadRemoteDirs(
+                            parts.slice(0, -1).join("/"),
+                            remoteTab() === "team",
+                          );
+                        }
+                      }}
+                      class="gap-1 px-1.5"
+                    >
+                      <Icon icon={CornerLeftUp} size={12} class="text-primary" />
+                      <Text class="text-xs font-semibold text-primary">
+                        {t("wizard.goUp")}
+                      </Text>
+                    </Button>
+                  </View>
+                ) : null}
+
+                <ScrollArea class="flex-1">
+                  <View class="gap-1">
+                    {remoteLoading() ? (
+                      <View class="flex-row items-center gap-2 p-3">
+                        <Spinner size="xs" />
+                        <Text class="text-xs text-muted-foreground">
+                          {t("wizard.loadingNasFolders")}
+                        </Text>
+                      </View>
+                    ) : remoteEntries().filter((e) => e.isDir).length === 0 ? (
+                      <Text class="text-xs text-muted-foreground p-3">
+                        {t("wizard.emptyNasFolders")}
+                      </Text>
+                    ) : (
+                      remoteEntries()
+                        .filter((e) => e.isDir)
+                        .map((entry) => {
+                          const isSelected = () =>
+                            pendingNasSelection() === entry.path;
+                          return (
+                            <View
+                              onPress={() =>
+                                pendingNasSelection.set(entry.path)
+                              }
+                              class={
+                                isSelected()
+                                  ? "flex-row items-center gap-2 px-2.5 py-2 rounded-md bg-primary/10"
+                                  : "flex-row items-center gap-2 px-2.5 py-2 rounded-md"
+                              }
+                            >
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                iconOnly
+                                accessibilityLabel={entry.name}
+                                onPress={() =>
+                                  void loadRemoteDirs(
+                                    entry.path,
+                                    remoteTab() === "team",
+                                  )
+                                }
+                              >
+                                <Icon
+                                  icon={ChevronRight}
+                                  size={13}
+                                  class="text-muted-foreground"
+                                />
+                              </Button>
+                              <Image
+                                src={ASSETS.files.folderIcon}
+                                class="w-5 h-5"
+                              />
+                              <Text
+                                class={
+                                  isSelected()
+                                    ? "flex-1 text-sm font-semibold text-foreground truncate"
+                                    : "flex-1 text-sm text-foreground truncate"
+                                }
+                              >
+                                {entry.name}
+                              </Text>
+                            </View>
+                          );
+                        })
+                    )}
+                  </View>
+                </ScrollArea>
               </View>
-            </Scroll>
-          </View>
-        </View>
-
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <View
-            testID="nas-picker-new-folder-btn"
-            onPress={() => {
-              newFolderName.set("");
-              newFolderModalOpen.set(true);
-            }}
-            style={{
-              paddingHorizontal: 14,
-              height: 36,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: p().borderStrong,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text style={{ fontSize: 13, color: p().textPrimary }}>
-              {t("wizard.newFolderBtn")}
-            </Text>
-          </View>
-
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <View
-              onPress={props.onClose}
-              style={{
-                minWidth: 76,
-                height: 36,
-                borderRadius: 6,
-                borderWidth: 1,
-                borderColor: p().borderStrong,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                {t("common.cancel")}
-              </Text>
             </View>
-            <View
-              testID="nas-picker-confirm-btn"
-              onPress={() => {
-                if (!pendingNasSelection()) return;
-                props.onConfirm(pendingNasSelection());
-              }}
-              style={{
-                minWidth: 76,
-                height: 36,
-                borderRadius: 6,
-                backgroundColor: pendingNasSelection()
-                  ? p().primary
-                  : p().surfaceAlt,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 13,
-                  fontWeight: "600",
-                  color: pendingNasSelection() ? "#FFFFFF" : p().textMuted,
+
+            <View class="flex-row items-center justify-between">
+              <Button
+                testID="nas-picker-new-folder-btn"
+                variant="outline"
+                size="md"
+                onPress={() => {
+                  newFolderName.set("");
+                  newFolderModalOpen.set(true);
                 }}
+                class="gap-1.5"
               >
-                {t("common.select")}
-              </Text>
+                <Icon icon={FolderPlus} size={14} class="text-foreground" />
+                <Text class="text-sm text-foreground">
+                  {t("wizard.newFolderBtn")}
+                </Text>
+              </Button>
+
+              <View class="flex-row gap-2.5">
+                <Button variant="outline" size="md" onPress={props.onClose}>
+                  {t("common.cancel")}
+                </Button>
+                <Button
+                  testID="nas-picker-confirm-btn"
+                  variant="default"
+                  size="md"
+                  disabled={!pendingNasSelection()}
+                  onPress={() => {
+                    if (!pendingNasSelection()) return;
+                    props.onConfirm(pendingNasSelection());
+                  }}
+                >
+                  {t("common.select")}
+                </Button>
+              </View>
             </View>
           </View>
-        </View>
-      </View>
+        </DialogContent>
+      </Dialog>
 
-      {newFolderModalOpen() ? (
-        <View
-          testID="new-folder-modal"
-          style={{
-            position: "absolute",
-            top: 0,
-            right: 0,
-            bottom: 0,
-            left: 0,
-            backgroundColor: "rgba(0, 0, 0, 0.45)",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 20,
-          }}
+      <Dialog
+        open={newFolderModalOpen()}
+        accessibilityLabel={t("wizard.newFolderTitle")}
+        onOpenChange={({ open }) => newFolderModalOpen.set(open)}
+      >
+        <DialogContent
+          showCloseButton={false}
+          class="p-0 gap-0 overflow-hidden max-w-none w-auto"
         >
           <View
-            style={{
-              width: 400,
-              backgroundColor: p().surface,
-              borderRadius: 10,
-              borderWidth: 1,
-              borderColor: p().borderStrong,
-              padding: 20,
-              gap: 16,
-            }}
+            testID="new-folder-modal"
+            class="w-[400px] bg-card p-5 gap-4"
           >
-            <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 15,
-                  fontWeight: "700",
-                  color: p().textPrimary,
-                }}
-              >
+            <View class="flex-row items-center justify-between">
+              <Text class="text-sm font-bold text-foreground">
                 {t("wizard.newFolderTitle")}
               </Text>
-              <View
+              <Button
                 testID="close-new-folder-modal"
+                variant="ghost"
+                size="xs"
+                iconOnly
+                accessibilityLabel={t("common.cancel")}
                 onPress={() => newFolderModalOpen.set(false)}
-                style={{
-                  width: 26,
-                  height: 26,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
               >
-                <Text style={{ fontSize: 16, color: p().textSecondary }}>
-                  ×
-                </Text>
-              </View>
+                <Icon icon={X} size={15} class="text-muted-foreground" />
+              </Button>
             </View>
 
-            <View style={{ gap: 6 }}>
-              <View style={{ flexDirection: "row", gap: 4 }}>
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: "600",
-                    color: p().textPrimary,
-                  }}
-                >
+            <View class="gap-1.5">
+              <View class="flex-row gap-1">
+                <Text class="text-xs font-semibold text-foreground">
                   {t("wizard.folderNameLabel")}
                 </Text>
-                <Text style={{ fontSize: 12, color: p().danger }}>*</Text>
+                <Text class="text-xs text-destructive">*</Text>
               </View>
-              <View
-                style={{
-                  height: 38,
-                  paddingHorizontal: 12,
-                  borderRadius: 6,
-                  borderWidth: 1,
-                  borderColor: p().borderStrong,
-                  backgroundColor: p().surfaceAlt,
-                  justifyContent: "center",
-                }}
-              >
-                <Input
-                  testID="new-folder-name-input"
-                  value={newFolderName()}
-                  placeholder={t("wizard.folderNamePlaceholder")}
-                  onChange={(e) => newFolderName.set(e.value)}
-                  style={{ fontSize: 13, color: p().textPrimary }}
-                />
-              </View>
+              <Input
+                testID="new-folder-name-input"
+                size="md"
+                value={newFolderName()}
+                placeholder={t("wizard.folderNamePlaceholder")}
+                accessibilityLabel={t("wizard.folderNameLabel")}
+                onChange={({ value }) => newFolderName.set(value)}
+              />
             </View>
 
-            <View style={{ gap: 6 }}>
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontWeight: "600",
-                  color: p().textPrimary,
-                }}
-              >
+            <View class="gap-1.5">
+              <Text class="text-xs font-semibold text-foreground">
                 {t("wizard.folderLocationLabel")}
               </Text>
-              <View
-                style={{
-                  height: 40,
-                  paddingHorizontal: 12,
-                  borderRadius: 6,
-                  borderWidth: 1,
-                  borderColor: p().borderStrong,
-                  backgroundColor: p().surfaceAlt,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                }}
-              >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    flex: 1,
-                  }}
-                >
+              <View class="h-10 px-3 rounded-md border border-border bg-muted flex-row items-center justify-between gap-2">
+                <View class="flex-row items-center gap-2 flex-1">
                   <Image
                     src={ASSETS.files.localNasIcon}
-                    style={{ width: 18, height: 18 }}
+                    class="w-[18px] h-[18px]"
                   />
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      color: p().textPrimary,
-                      numberOfLines: 1,
-                    }}
-                  >
+                  <Text class="text-sm text-foreground truncate">
                     {remoteBrowsePath()
                       ? formatNasDisplayPath(remoteBrowsePath())
                       : t("wizard.defaultVolume")}
                   </Text>
                 </View>
-                <Text style={{ fontSize: 11, color: p().textMuted }}>
+                <Text class="text-xs text-muted-foreground">
                   {remoteTab() === "team"
                     ? t("nasPath.teamFiles")
                     : t("nasPath.myFiles")}
@@ -564,47 +363,26 @@ export function NasFolderPickerModal(props: NasFolderPickerModalProps) {
               </View>
             </View>
 
-            <View
-              style={{ flexDirection: "row", justifyContent: "flex-end", gap: 10 }}
-            >
-              <View
+            <View class="flex-row justify-end gap-2.5">
+              <Button
+                variant="outline"
+                size="sm"
                 onPress={() => newFolderModalOpen.set(false)}
-                style={{
-                  minWidth: 74,
-                  height: 34,
-                  borderRadius: 6,
-                  borderWidth: 1,
-                  borderColor: p().borderStrong,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
               >
-                <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                  {t("common.cancel")}
-                </Text>
-              </View>
-              <View
+                {t("common.cancel")}
+              </Button>
+              <Button
                 testID="new-folder-confirm-btn"
+                variant="default"
+                size="sm"
                 onPress={handleConfirmNewFolder}
-                style={{
-                  minWidth: 74,
-                  height: 34,
-                  borderRadius: 6,
-                  backgroundColor: p().primary,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
               >
-                <Text
-                  style={{ fontSize: 13, fontWeight: "600", color: "#FFFFFF" }}
-                >
-                  {t("common.confirm")}
-                </Text>
-              </View>
+                {t("common.confirm")}
+              </Button>
             </View>
           </View>
-        </View>
-      ) : null}
-    </View>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

@@ -1,10 +1,11 @@
 import { Text, View, type Accessor } from "nsh";
+import { Icon } from "nsh-icon";
+import { Folder, SlidersHorizontal } from "nsh-icon-lucide";
+import { Button } from "nsh-longbridge";
 import { formatNasDisplayPath } from "../../assets";
 import { t } from "../../i18n";
-import { getPalette } from "../../theme";
 
 export interface StepPathsProps {
-  darkMode: Accessor<boolean>;
   isEditing: boolean;
   pcPath: Accessor<string>;
   nasPath: Accessor<string>;
@@ -18,192 +19,100 @@ export interface StepPathsProps {
 }
 
 export function StepPaths(props: StepPathsProps) {
-  const p = () => getPalette(props.darkMode());
-
   return (
     <View
       testID="wizard-step-paths"
-      style={{
-        flex: 1,
-        paddingHorizontal: 22,
-        paddingTop: 26,
-        paddingBottom: 18,
-        justifyContent: "space-between",
-      }}
+      class="flex-1 px-5 pt-6 pb-4 justify-between"
     >
-      <View style={{ gap: 18 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-          <Text
-            style={{
-              width: 100,
-              fontSize: 13,
-              fontWeight: "600",
-              color: p().textPrimary,
-            }}
-          >
+      <View class="gap-4">
+        <View class="flex-row items-center gap-4">
+          <Text class="w-28 text-sm font-semibold text-foreground">
             {t("wizard.pcPathLabel")}
           </Text>
-          <View
+          <Button
             testID="wizard-pick-pc-path"
+            variant="outline"
+            size="lg"
             onPress={props.onPickPcPath}
-            style={{
-              flex: 1,
-              height: 40,
-              paddingHorizontal: 12,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: p().borderStrong,
-              backgroundColor: p().surfaceAlt,
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
-            }}
+            class="flex-1 justify-between px-3 bg-muted"
           >
             <Text
-              style={{
-                flex: 1,
-                fontSize: 13,
-                color: props.pcPath() ? p().textPrimary : p().textMuted,
-                numberOfLines: 1,
-              }}
+              class={
+                props.pcPath()
+                  ? "flex-1 text-sm text-foreground truncate"
+                  : "flex-1 text-sm text-muted-foreground truncate"
+              }
             >
               {props.pcPath() || t("wizard.pcPathPlaceholder")}
             </Text>
-            <Text style={{ fontSize: 15, color: p().textMuted }}>📁</Text>
-          </View>
+            <Icon icon={Folder} size={16} class="text-muted-foreground" />
+          </Button>
         </View>
 
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
-          <Text
-            style={{
-              width: 100,
-              fontSize: 13,
-              fontWeight: "600",
-              color: p().textPrimary,
-            }}
-          >
+        <View class="flex-row items-center gap-4">
+          <Text class="w-28 text-sm font-semibold text-foreground">
             {t("wizard.nasPathLabel")}
           </Text>
-          <View
+          <Button
             testID="wizard-pick-nas-path"
+            variant="outline"
+            size="lg"
             onPress={props.onOpenNasPicker}
-            style={{
-              flex: 1,
-              height: 40,
-              paddingHorizontal: 12,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: p().borderStrong,
-              backgroundColor: p().surfaceAlt,
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
-            }}
+            class="flex-1 justify-between px-3 bg-muted"
           >
             <Text
-              style={{
-                flex: 1,
-                fontSize: 13,
-                color: props.nasPath() ? p().textPrimary : p().textMuted,
-                numberOfLines: 1,
-              }}
+              class={
+                props.nasPath()
+                  ? "flex-1 text-sm text-foreground truncate"
+                  : "flex-1 text-sm text-muted-foreground truncate"
+              }
             >
               {props.nasPath()
                 ? formatNasDisplayPath(props.nasPath())
                 : t("wizard.nasPathPlaceholder")}
             </Text>
-            <Text style={{ fontSize: 15, color: p().textMuted }}>📁</Text>
-          </View>
+            <Icon icon={Folder} size={16} class="text-muted-foreground" />
+          </Button>
         </View>
       </View>
 
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingTop: 12,
-        }}
-      >
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <View
+      <View class="flex-row items-center justify-between pt-3">
+        <View class="flex-row gap-2.5">
+          <Button
             testID="wizard-step3-prev"
+            variant="outline"
+            size="md"
             onPress={props.onPrev}
-            style={{
-              minWidth: 84,
-              height: 36,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: p().borderStrong,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
           >
-            <Text style={{ fontSize: 13, color: p().textPrimary }}>
-              {t("common.prevStep")}
-            </Text>
-          </View>
-          <View
+            {t("common.prevStep")}
+          </Button>
+          <Button
             testID="wizard-open-filter-btn"
+            variant="outline"
+            size="md"
             onPress={props.onOpenFilter}
-            style={{
-              minWidth: 84,
-              height: 36,
-              paddingHorizontal: 14,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: p().borderStrong,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
+            class="gap-1.5"
           >
-            <Text style={{ fontSize: 13, color: p().textPrimary }}>
+            <Icon icon={SlidersHorizontal} size={14} class="text-foreground" />
+            <Text class="text-sm text-foreground">
               {t("wizard.filterRulesBtn")}
             </Text>
-          </View>
+          </Button>
         </View>
 
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <View
-            onPress={props.onCancel}
-            style={{
-              minWidth: 84,
-              height: 36,
-              borderRadius: 6,
-              borderWidth: 1,
-              borderColor: p().borderStrong,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <Text style={{ fontSize: 13, color: p().textPrimary }}>
-              {t("common.cancel")}
-            </Text>
-          </View>
-          <View
+        <View class="flex-row gap-2.5">
+          <Button variant="outline" size="md" onPress={props.onCancel}>
+            {t("common.cancel")}
+          </Button>
+          <Button
             testID="wizard-submit-btn"
+            variant="default"
+            size="md"
+            disabled={!props.canSubmit()}
             onPress={props.onSubmit}
-            style={{
-              minWidth: 84,
-              height: 36,
-              borderRadius: 6,
-              backgroundColor: props.canSubmit() ? p().primary : p().surfaceAlt,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
           >
-            <Text
-              style={{
-                fontSize: 13,
-                fontWeight: "600",
-                color: props.canSubmit() ? "#FFFFFF" : p().textMuted,
-              }}
-            >
-              {props.isEditing ? t("common.save") : t("common.create")}
-            </Text>
-          </View>
+            {props.isEditing ? t("common.save") : t("common.create")}
+          </Button>
         </View>
       </View>
     </View>
