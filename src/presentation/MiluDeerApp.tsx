@@ -1,4 +1,10 @@
-import { cleanup, effect, signal, type Bounds, type Point } from "nsh";
+import {
+  cleanup,
+  effect,
+  signal,
+  type Bounds,
+  type Point,
+} from "nsh";
 import {
   Application,
   displays,
@@ -10,7 +16,11 @@ import {
 import type { SyncGateway } from "../adapters/syncGateway";
 import { ASSETS } from "./assets";
 import { TrayPopupWindow } from "./components/TrayPopupWindow";
-import { t } from "./i18n";
+import {
+  resolveEffectiveLocale,
+  syncLongbridgeTranslator,
+  t,
+} from "./i18n";
 import { HomePage } from "./pages/HomePage";
 import { createSyncStore } from "./state/createSyncStore";
 import { computeTrayPopupPosition } from "./state/trayPlacement";
@@ -29,6 +39,12 @@ export interface MiluDeerAppProps {
 export function MiluDeerApp(props: MiluDeerAppProps) {
   const store = createSyncStore(props.gateway);
   cleanup(() => store.dispose());
+
+  effect(() => {
+    const effective = resolveEffectiveLocale(store.settings().language);
+    queueMicrotask(() => syncLongbridgeTranslator(effective));
+  });
+
   const trayPopupOpen = signal<boolean>(false);
   const trayPopupPosition = signal<Point | "center">("center");
   let mainWindowRef: WindowRef | null = null;

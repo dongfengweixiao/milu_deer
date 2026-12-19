@@ -1,4 +1,11 @@
-import { batch, computed, signal, untracked, type Accessor } from "nsh";
+import {
+  batch,
+  computed,
+  setColorScheme,
+  signal,
+  untracked,
+  type Accessor,
+} from "nsh";
 import {
   applyLanguagePreference,
   normalizeLanguageSetting,
@@ -242,6 +249,7 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
           if (darkMode() !== d.settings.darkMode) {
             darkMode.set(d.settings.darkMode);
           }
+          setColorScheme(d.settings.darkMode ? "dark" : "light");
           const incomingPrefill = d.envPrefill ?? null;
           if (!isSameEnvPrefill(envPrefill(), incomingPrefill)) {
             envPrefill.set(incomingPrefill);
@@ -728,6 +736,7 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       }
       settings.set(res.data);
       darkMode.set(res.data.darkMode);
+      setColorScheme(res.data.darkMode ? "dark" : "light");
       applyLanguagePreference(res.data.language);
       showToast("success", t("toast.saveSettingsSuccess"));
       return true;
@@ -756,8 +765,11 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       if (res.ok && res.data) {
         settings.set(res.data);
         darkMode.set(res.data.darkMode);
+        setColorScheme(res.data.darkMode ? "dark" : "light");
       } else {
-        darkMode.set(!darkMode());
+        const flipped = !darkMode();
+        darkMode.set(flipped);
+        setColorScheme(flipped ? "dark" : "light");
       }
     },
   };

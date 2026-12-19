@@ -328,5 +328,10 @@
     "exportLogsSuccess": "已导出日志至 %{path}",
     "saveSettingsFailed": "保存设置失败",
     "saveSettingsSuccess": "设置成功"
+  },
+  "errorBoundary": {
+    "title": "页面渲染异常",
+    "desc": "当前视图出现未预期错误，你可以尝试重新加载此区域。",
+    "retry": "重试"
   }
 }

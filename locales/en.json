@@ -328,5 +328,10 @@
     "exportLogsSuccess": "Exported logs to %{path}",
     "saveSettingsFailed": "Failed to save settings",
     "saveSettingsSuccess": "Settings saved"
+  },
+  "errorBoundary": {
+    "title": "Something went wrong",
+    "desc": "This view encountered an unexpected error. Try reloading it.",
+    "retry": "Retry"
   }
 }

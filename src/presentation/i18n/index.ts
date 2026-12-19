@@ -1,5 +1,6 @@
 import { locale, localeSettings } from "nsh";
 import { availableLocales, setLocale, t } from "nsh/i18n";
+import { syncLongbridgeTranslator } from "./longbridgeTranslator";
 
 export type SupportedLocale = "zh-CN" | "en";
 export type LanguageSetting = "system" | SupportedLocale;
@@ -51,12 +52,15 @@ export function applyLanguagePreference(
   const setting = normalizeLanguageSetting(raw);
   if (setting === "system") {
     setLocale(null);
-    return resolveSystemLocale();
+    const resolved = resolveSystemLocale();
+    syncLongbridgeTranslator(resolved);
+    return resolved;
   }
   if (locale() !== setting) {
     setLocale(setting);
   }
+  syncLongbridgeTranslator(setting);
   return setting;
 }
 
-export { availableLocales, setLocale, t };
+export { availableLocales, setLocale, syncLongbridgeTranslator, t };
