@@ -136,8 +136,18 @@ impl TomlSettingsStore {
                 .map_err(|e| DomainError::Storage(format!("序列化 TOML 配置失败: {e}")))?;
             let content = format!("{TOML_HEADER_COMMENT}{body}");
             let tmp = path.with_extension("toml.tmp");
-            fs::write(&tmp, &content)
-                .map_err(|e| DomainError::Storage(format!("写入临时配置文件失败: {e}")))?;
+            {
+                use std::io::Write;
+                let mut file = fs::OpenOptions::new()
+                    .create(true)
+                    .truncate(true)
+                    .write(true)
+                    .open(&tmp)
+                    .map_err(|e| DomainError::Storage(format!("写入临时配置文件失败: {e}")))?;
+                file.write_all(content.as_bytes())
+                    .map_err(|e| DomainError::Storage(format!("写入临时配置文件失败: {e}")))?;
+                let _ = file.sync_all();
+            }
             if fs::rename(&tmp, path).is_err() {
                 fs::copy(&tmp, path)
                     .map_err(|e| DomainError::Storage(format!("替换配置文件失败: {e}")))?;

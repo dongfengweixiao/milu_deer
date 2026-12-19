@@ -117,30 +117,69 @@ impl KeyringMasterKeyStore {
 }
 
 fn write_restricted_key_file(path: &PathBuf, content: &str) -> Result<(), DomainError> {
+    use std::io::Write;
+    let tmp = path.with_extension("key.tmp");
     #[cfg(unix)]
     {
-        use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
         let mut f = fs::OpenOptions::new()
             .create(true)
             .truncate(true)
             .write(true)
             .mode(0o600)
-            .open(path)
+            .open(&tmp)
             .map_err(|e| DomainError::Storage(format!("写入本地回退密钥失败: {e}")))?;
         f.write_all(content.as_bytes())
             .map_err(|e| DomainError::Storage(format!("写入本地回退密钥失败: {e}")))?;
-        Ok(())
+        let _ = f.sync_all();
     }
     #[cfg(not(unix))]
     {
-        fs::write(path, content)
-            .map_err(|e| DomainError::Storage(format!("写入本地回退密钥失败: {e}")))
+        let mut f = fs::OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .write(true)
+            .open(&tmp)
+            .map_err(|e| DomainError::Storage(format!("写入本地回退密钥失败: {e}")))?;
+        f.write_all(content.as_bytes())
+            .map_err(|e| DomainError::Storage(format!("写入本地回退密钥失败: {e}")))?;
+        let _ = f.sync_all();
     }
+    if fs::rename(&tmp, path).is_err() {
+        fs::copy(&tmp, path)
+            .map_err(|e| DomainError::Storage(format!("替换本地回退密钥失败: {e}")))?;
+        let _ = fs::remove_file(&tmp);
+    }
+    Ok(())
+}
+
+/// Returns `true` only when the active OS keyring backend persists credentials across restarts.
+pub fn is_persistent_keyring_backend(
+    persistence: &keyring::credential::CredentialPersistence,
+) -> bool {
+    matches!(
+        persistence,
+        keyring::credential::CredentialPersistence::UntilDelete
+    )
 }
 
 impl MasterKeyStore for KeyringMasterKeyStore {
     fn load_or_create_master_key(&self) -> Result<Zeroizing<[u8; KEY_LEN]>, DomainError> {
+        let persistence = keyring::default::default_credential_builder().persistence();
+        if !is_persistent_keyring_backend(&persistence) {
+            let kind = match persistence {
+                keyring::credential::CredentialPersistence::EntryOnly => "EntryOnly",
+                keyring::credential::CredentialPersistence::ProcessOnly => "ProcessOnly",
+                keyring::credential::CredentialPersistence::UntilDelete => "UntilDelete",
+                _ => "Unknown",
+            };
+            tracing::warn!(
+                persistence = kind,
+                "OS keyring backend is non-persistent; falling back to restricted local key file"
+            );
+            return self.load_or_create_fallback_file();
+        }
+
         let entry = match keyring::Entry::new(&self.service, &self.username) {
             Ok(e) => e,
             Err(err) => {
@@ -395,5 +434,39 @@ mod tests {
         let last = tampered.pop().unwrap();
         tampered.push(if last == 'A' { 'B' } else { 'A' });
         assert!(cipher.decrypt_credentials(aad, &tampered).is_err());
+    }
+
+    #[test]
+    fn keyring_persistence_guard_rejects_ephemeral_backends() {
+        use keyring::credential::CredentialPersistence;
+        assert!(is_persistent_keyring_backend(
+            &CredentialPersistence::UntilDelete
+        ));
+        assert!(!is_persistent_keyring_backend(
+            &CredentialPersistence::EntryOnly
+        ));
+        assert!(!is_persistent_keyring_backend(
+            &CredentialPersistence::ProcessOnly
+        ));
+    }
+
+    #[test]
+    fn restricted_fallback_key_file_writes_atomically() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("milu_key_atomic_{stamp}"));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("master.key");
+
+        write_restricted_key_file(&path, "first-key").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "first-key");
+        write_restricted_key_file(&path, "second-key").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "second-key");
+        assert!(!path.with_extension("key.tmp").exists());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

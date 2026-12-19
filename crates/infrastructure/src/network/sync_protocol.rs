@@ -689,7 +689,7 @@ impl FnosSyncSession {
                 ("x-event-mode", "pull-v1".to_owned()),
                 ("x-session-mode", "detached-v1".to_owned()),
                 ("x-client-version", "0.20.11".to_owned()),
-                ("x-device-name", "MiluDeer-Windows".to_owned()),
+                ("x-device-name", crate::network::fnos_client::platform_device_name().to_owned()),
                 ("x-username", username),
                 ("x-client-app-version", "1.0.0".to_owned()),
                 ("x-device-id", device_id),

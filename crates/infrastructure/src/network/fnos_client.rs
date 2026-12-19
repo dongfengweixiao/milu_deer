@@ -24,6 +24,7 @@ use rustls::{
     ClientConfig, DigitallySignedStruct, Error as TlsError, RootCertStore, SignatureScheme,
 };
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv6Addr, UdpSocket};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -31,9 +32,127 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::runtime::Runtime;
+use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 use tokio_tungstenite::{Connector, connect_async_tls_with_config, tungstenite::Message};
+
+/// Returns a platform-appropriate device identifier reported to fnOS / fnSync servers.
+pub(crate) fn platform_device_name() -> &'static str {
+    if cfg!(windows) {
+        "MiluDeer-Windows"
+    } else if cfg!(target_os = "macos") {
+        "MiluDeer-macOS"
+    } else if cfg!(target_os = "linux") {
+        "MiluDeer-Linux"
+    } else {
+        "MiluDeer-Desktop"
+    }
+}
+
+const WS_POOL_IDLE_TTL: Duration = Duration::from_secs(90);
+const WS_POOL_MAX_ENTRIES: usize = 8;
+
+type FnosWsStream = tokio_tungstenite::WebSocketStream<
+    tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+>;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct WsPoolKey {
+    host: String,
+    port: u16,
+    use_https: bool,
+    token: String,
+}
+
+struct PooledWsConn {
+    ws: FnosWsStream,
+    back_id: String,
+    last_used: Instant,
+}
+
+#[derive(Default)]
+struct WsRpcPool {
+    conns: AsyncMutex<HashMap<WsPoolKey, PooledWsConn>>,
+}
+
+impl WsRpcPool {
+    async fn checkout(&self, key: &WsPoolKey) -> Option<(FnosWsStream, String)> {
+        let mut guard = self.conns.lock().await;
+        let now = Instant::now();
+        guard.retain(|_, entry| now.duration_since(entry.last_used) < WS_POOL_IDLE_TTL);
+        guard.remove(key).map(|entry| (entry.ws, entry.back_id))
+    }
+
+    async fn checkin(&self, key: WsPoolKey, ws: FnosWsStream, back_id: String) {
+        let mut guard = self.conns.lock().await;
+        let now = Instant::now();
+        guard.retain(|_, entry| now.duration_since(entry.last_used) < WS_POOL_IDLE_TTL);
+        if guard.len() >= WS_POOL_MAX_ENTRIES && !guard.contains_key(&key) {
+            if let Some(oldest_key) = guard
+                .iter()
+                .min_by_key(|(_, entry)| entry.last_used)
+                .map(|(k, _)| k.clone())
+            {
+                guard.remove(&oldest_key);
+            }
+        }
+        guard.insert(
+            key,
+            PooledWsConn {
+                ws,
+                back_id,
+                last_used: now,
+            },
+        );
+    }
+
+    async fn send_authenticated_rpc<F>(
+        &self,
+        host: &str,
+        port: u16,
+        use_https: bool,
+        token: &str,
+        secret: &str,
+        build_req: F,
+    ) -> Result<Value, DomainError>
+    where
+        F: Fn(&str) -> Value,
+    {
+        let key = WsPoolKey {
+            host: host.to_owned(),
+            port,
+            use_https,
+            token: token.to_owned(),
+        };
+
+        // Attempt 1: reuse an existing authenticated WebSocket from the pool.
+        if let Some((mut ws, back_id)) = self.checkout(&key).await {
+            let reqid = next_reqid(&back_id);
+            let frame = sign_fnos_ws_frame(secret, &build_req(&reqid).to_string());
+            if let Ok(resp) = ws_send_and_wait(&mut ws, &reqid, frame).await {
+                self.checkin(key, ws, back_id).await;
+                return Ok(resp);
+            }
+            let _ = ws.close(None).await;
+        }
+
+        // Attempt 2: establish a fresh connection, authenticate, send, and return to pool.
+        let mut ws = connect_ws(host, port, use_https)
+            .await
+            .map_err(DomainError::Network)?;
+        let back_id = authenticate_ws_with_token(&mut ws, token, secret)
+            .await
+            .map_err(DomainError::Authentication)?;
+        let reqid = next_reqid(&back_id);
+        let frame = sign_fnos_ws_frame(secret, &build_req(&reqid).to_string());
+        let resp = ws_send_and_wait(&mut ws, &reqid, frame)
+            .await
+            .map_err(DomainError::Network)?;
+        self.checkin(key, ws, back_id).await;
+        Ok(resp)
+    }
+}
 
 /// Decompiled native timing constants from `fn-sync-client.exe`:
 /// - `0x1407B9E14` (`wsconnect`): 20s WebSocket connect wait timeout
@@ -479,9 +598,10 @@ fn detect_local_ipv4_prefix() -> Option<[u8; 3]> {
     None
 }
 
-/// Real async fnOS & 飞牛同步 network gateway backed by a shared Tokio runtime.
+/// Real async fnOS & 飞牛同步 network gateway backed by a shared Tokio runtime and WS RPC pool.
 pub struct FnosNasGateway {
     rt: Arc<Runtime>,
+    ws_pool: Arc<WsRpcPool>,
 }
 
 impl Default for FnosNasGateway {
@@ -503,7 +623,10 @@ impl FnosNasGateway {
 
     /// Creates a gateway sharing an externally managed Tokio runtime.
     pub fn with_runtime(rt: Arc<Runtime>) -> Self {
-        Self { rt }
+        Self {
+            rt,
+            ws_pool: Arc::new(WsRpcPool::default()),
+        }
     }
 }
 
@@ -613,7 +736,7 @@ impl NasGateway for FnosNasGateway {
                     "password": pass,
                     "si": si,
                     "deviceType": "PC",
-                    "deviceName": "MiluDeer-Windows",
+                    "deviceName": platform_device_name(),
                     "stay": true,
                 })
                 .to_string();
@@ -805,7 +928,7 @@ impl NasGateway for FnosNasGateway {
                 "si": si,
                 "token": long_token,
                 "deviceType": "PC",
-                "deviceName": "MiluDeer-Windows",
+                "deviceName": platform_device_name(),
             })
             .to_string();
             let signed = sign_fnos_ws_frame(&secret, &payload);
@@ -980,28 +1103,19 @@ impl NasGateway for FnosNasGateway {
             .map(|p| p.trim().trim_start_matches('/').to_owned())
             .filter(|p| !p.is_empty());
 
+        let pool = Arc::clone(&self.ws_pool);
         self.rt.block_on(async move {
-            let mut ws = connect_ws(&host, port, use_https)
-                .await
-                .map_err(DomainError::Network)?;
-            let back_id = authenticate_ws_with_token(&mut ws, &token, &secret)
-                .await
-                .map_err(DomainError::Authentication)?;
-
-            let reqid = next_reqid(&back_id);
-            let req_obj = if is_team && clean_path.is_none() {
-                json!({ "reqid": reqid, "req": "file.team.lsDir" })
-            } else if let Some(ref p) = clean_path {
-                json!({ "reqid": reqid, "req": "file.ls", "path": p })
-            } else {
-                json!({ "reqid": reqid, "req": "file.lsDir" })
-            };
-
-            let frame = sign_fnos_ws_frame(&secret, &req_obj.to_string());
-            let resp = ws_send_and_wait(&mut ws, &reqid, frame)
-                .await
-                .map_err(DomainError::Network)?;
-            let _ = ws.close(None).await;
+            let resp = pool
+                .send_authenticated_rpc(&host, port, use_https, &token, &secret, |reqid| {
+                    if is_team && clean_path.is_none() {
+                        json!({ "reqid": reqid, "req": "file.team.lsDir" })
+                    } else if let Some(ref p) = clean_path {
+                        json!({ "reqid": reqid, "req": "file.ls", "path": p })
+                    } else {
+                        json!({ "reqid": reqid, "req": "file.lsDir" })
+                    }
+                })
+                .await?;
 
             if resp.get("result").and_then(Value::as_str) == Some("fail") {
                 let errno = resp.get("errno").and_then(Value::as_i64).unwrap_or(0);
@@ -1059,21 +1173,13 @@ impl NasGateway for FnosNasGateway {
         let secret = account.secret.clone();
         let target = path.trim().trim_start_matches('/').to_owned();
 
+        let pool = Arc::clone(&self.ws_pool);
         self.rt.block_on(async move {
-            let mut ws = connect_ws(&host, port, use_https)
-                .await
-                .map_err(DomainError::Network)?;
-            let back_id = authenticate_ws_with_token(&mut ws, &token, &secret)
-                .await
-                .map_err(DomainError::Authentication)?;
-
-            let reqid = next_reqid(&back_id);
-            let req_obj = json!({ "reqid": reqid, "req": "file.mkdir", "path": target });
-            let frame = sign_fnos_ws_frame(&secret, &req_obj.to_string());
-            let resp = ws_send_and_wait(&mut ws, &reqid, frame)
-                .await
-                .map_err(DomainError::Network)?;
-            let _ = ws.close(None).await;
+            let resp = pool
+                .send_authenticated_rpc(&host, port, use_https, &token, &secret, |reqid| {
+                    json!({ "reqid": reqid, "req": "file.mkdir", "path": target })
+                })
+                .await?;
 
             if resp.get("result").and_then(Value::as_str) == Some("succ") {
                 Ok(())
@@ -1093,5 +1199,39 @@ impl NasGateway for FnosNasGateway {
     ) -> Result<Box<dyn SyncTransferSession>, DomainError> {
         let session = FnosSyncSession::connect(Arc::clone(&self.rt), account, watch_root)?;
         Ok(Box::new(session))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WsPoolKey, platform_device_name};
+
+    #[test]
+    fn platform_device_name_matches_current_os() {
+        let name = platform_device_name();
+        if cfg!(windows) {
+            assert_eq!(name, "MiluDeer-Windows");
+        } else if cfg!(target_os = "macos") {
+            assert_eq!(name, "MiluDeer-macOS");
+        } else if cfg!(target_os = "linux") {
+            assert_eq!(name, "MiluDeer-Linux");
+        } else {
+            assert_eq!(name, "MiluDeer-Desktop");
+        }
+    }
+
+    #[test]
+    fn ws_pool_key_distinguishes_endpoints_and_tokens() {
+        let a = WsPoolKey {
+            host: "192.168.1.10".into(),
+            port: 5667,
+            use_https: true,
+            token: "tok-a".into(),
+        };
+        let b = WsPoolKey {
+            token: "tok-b".into(),
+            ..a.clone()
+        };
+        assert_ne!(a, b);
     }
 }

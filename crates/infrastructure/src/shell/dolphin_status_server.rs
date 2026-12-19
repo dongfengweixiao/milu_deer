@@ -1,5 +1,7 @@
+#[cfg(unix)]
+use milu_deer_domain::entities::CloudVfsAction;
 use milu_deer_domain::entities::{
-    CloudVfsAction, FileStatusIndex, FileSyncIndicator, LocalPathProbe, SyncTask, SyncedEntryState,
+    FileStatusIndex, FileSyncIndicator, LocalPathProbe, SyncTask, SyncedEntryState,
     format_overlay_codes,
 };
 use milu_deer_domain::ports::{CloudActionHandler, FileStatusPublisher};

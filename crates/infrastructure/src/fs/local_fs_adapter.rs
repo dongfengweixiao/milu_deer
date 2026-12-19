@@ -31,6 +31,7 @@ impl StdLocalFileSystem {
     /// Resolves an optional initial path for the OS folder picker to an existing directory.
     /// Returns the path itself when it is an existing directory, or its existing parent
     /// directory when the user passed a file or not-yet-created leaf path.
+    #[cfg(any(target_os = "linux", test))]
     fn resolve_initial_picker_dir(initial_path: Option<&str>) -> Option<PathBuf> {
         let trimmed = initial_path?.trim();
         if trimmed.is_empty() {
@@ -369,10 +370,16 @@ impl LocalFileSystem for StdLocalFileSystem {
     }
 
     fn export_logs_text(&self, content: &str) -> Result<String, DomainError> {
-        let base_dir = std::env::var("USERPROFILE")
-            .map(|p| PathBuf::from(p).join("Downloads"))
-            .ok()
+        let base_dir = directories::UserDirs::new()
+            .and_then(|u| u.download_dir().map(Path::to_path_buf))
             .filter(|p| p.is_dir())
+            .or_else(|| {
+                std::env::var("USERPROFILE")
+                    .or_else(|_| std::env::var("HOME"))
+                    .map(|p| PathBuf::from(p).join("Downloads"))
+                    .ok()
+                    .filter(|p| p.is_dir())
+            })
             .unwrap_or_else(std::env::temp_dir);
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
