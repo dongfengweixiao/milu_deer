@@ -1,4 +1,4 @@
-import { signal, Text, View } from "nsh";
+import { linkedSignal, signal, Text, untracked, View } from "nsh";
 import { Icon } from "nsh-icon";
 import { X } from "nsh-icon-lucide";
 import {
@@ -32,17 +32,18 @@ export interface TaskWizardModalProps {
 
 export function TaskWizardModal(props: TaskWizardModalProps) {
   const { store } = props;
-  const editing = store.editingTask();
-  const skipDeviceStep = store.wizardSkipDeviceStep() || editing !== null;
-  const initialAccounts = store.accounts();
+  const editing = untracked(() => store.editingTask());
+  const skipDeviceStep =
+    untracked(() => store.wizardSkipDeviceStep()) || editing !== null;
   const defaultRule = editing ? editing.filterRule : defaultFilterRule();
 
   const step = signal<1 | 2 | 3>(skipDeviceStep ? 2 : 1);
 
-  const initialAccId = editing
-    ? editing.nasAccId
-    : store.wizardInitialAccountId() ?? initialAccounts[0]?.id ?? 0;
-  const nasAccId = signal<number>(initialAccId);
+  const preferredAccId = () =>
+    editing
+      ? editing.nasAccId
+      : store.wizardInitialAccountId() ?? store.accounts()[0]?.id ?? 0;
+  const nasAccId = linkedSignal<number>(() => preferredAccId());
 
   const taskName = signal<string>(editing ? editing.name : "");
   const mode = signal<SyncMode>(editing ? editing.mode : "twoWay");

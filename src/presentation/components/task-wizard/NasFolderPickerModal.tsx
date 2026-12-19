@@ -56,7 +56,9 @@ export function NasFolderPickerModal(props: NasFolderPickerModalProps) {
     }
   };
 
-  void loadRemoteDirs("", false);
+  queueMicrotask(() => {
+    void loadRemoteDirs("", false);
+  });
 
   const computeNewFolderTargetDir = () => {
     const curBrowse = remoteBrowsePath().trim();
@@ -132,7 +134,9 @@ export function NasFolderPickerModal(props: NasFolderPickerModalProps) {
                   class="w-full justify-start"
                   onPress={() => {
                     remoteTab.set("mine");
-                    void loadRemoteDirs("", false);
+                    queueMicrotask(() => {
+    void loadRemoteDirs("", false);
+  });
                   }}
                 >
                   {t("nasPath.myFiles")}
@@ -205,6 +209,7 @@ export function NasFolderPickerModal(props: NasFolderPickerModalProps) {
                             pendingNasSelection() === entry.path;
                           return (
                             <View
+                              testID={`nas-folder-row-${entry.name}`}
                               onPress={() =>
                                 pendingNasSelection.set(entry.path)
                               }
@@ -218,7 +223,7 @@ export function NasFolderPickerModal(props: NasFolderPickerModalProps) {
                                 variant="ghost"
                                 size="xs"
                                 iconOnly
-                                accessibilityLabel={entry.name}
+                                accessibilityLabel={`${t("common.select")} ${entry.name}`}
                                 onPress={() =>
                                   void loadRemoteDirs(
                                     entry.path,
