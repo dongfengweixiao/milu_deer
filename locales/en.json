@@ -158,16 +158,6 @@
     "emptySearch": "No matching log entries",
     "emptyAll": "No logs yet"
   },
-  "miniBar": {
-    "title": "Transfers & Recent",
-    "collapse": "Close",
-    "noTasks": "No sync tasks",
-    "syncingCount": "Syncing %{count} task(s)",
-    "allPaused": "All tasks paused",
-    "errorCount": "%{count} task(s) with errors",
-    "allCompleted": "All %{count} task(s) synced",
-    "empty": "No transfer history"
-  },
   "settings": {
     "title": "Settings",
     "subtitle": "Manage speed limits, log cleanup rules, and connected NAS devices",

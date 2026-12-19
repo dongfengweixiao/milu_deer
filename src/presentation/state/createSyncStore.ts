@@ -61,7 +61,6 @@ export interface SyncStore {
   readonly wizardSkipDeviceStep: Accessor<boolean>;
   readonly wizardInitialAccountId: Accessor<number | null>;
   readonly editingTask: Accessor<SyncTaskDto | null>;
-  readonly miniBarOpen: Accessor<boolean>;
   readonly discoveredDevices: Accessor<DiscoveredDeviceDto[]>;
   readonly probeResult: Accessor<NasServerProbeDto | null>;
 
@@ -78,8 +77,6 @@ export interface SyncStore {
   }): void;
   openEditTaskWizard(task: SyncTaskDto): void;
   closeTaskWizard(): void;
-  toggleMiniBar(): void;
-  closeMiniBar(): void;
   showToast(kind: ToastMessage["kind"], text: string): void;
   clearToast(): void;
 
@@ -157,7 +154,6 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
   const wizardSkipDeviceStep = signal<boolean>(false);
   const wizardInitialAccountId = signal<number | null>(null);
   const editingTask = signal<SyncTaskDto | null>(null);
-  const miniBarOpen = signal<boolean>(false);
   const discoveredDevices = signal<DiscoveredDeviceDto[]>([]);
   const probeResult = signal<NasServerProbeDto | null>(null);
 
@@ -269,7 +265,6 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     wizardSkipDeviceStep,
     wizardInitialAccountId,
     editingTask,
-    miniBarOpen,
     discoveredDevices,
     probeResult,
 
@@ -324,8 +319,6 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       editingTask.set(null);
       wizardSkipDeviceStep.set(false);
     },
-    toggleMiniBar: () => miniBarOpen.set(!miniBarOpen()),
-    closeMiniBar: () => miniBarOpen.set(false),
     showToast,
     clearToast: () => toast.set(null),
 

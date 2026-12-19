@@ -2,7 +2,6 @@ import { effect, Text, View } from "nsh";
 import { createNativeSyncGateway } from "../../adapters/syncGateway";
 import { AppSidebar } from "../components/AppSidebar";
 import { ConnectNasModal } from "../components/ConnectNasModal";
-import { MiniBarDrawer } from "../components/MiniBarDrawer";
 import { TaskWizardModal } from "../components/TaskWizardModal";
 import { applyLanguagePreference } from "../i18n";
 import { createSyncStore, type SyncStore } from "../state/createSyncStore";
@@ -39,19 +38,14 @@ export function HomePage(props: HomePageProps = {}) {
       <AppSidebar store={store} />
 
       {/* Main Content Workspace */}
-      <View style={{ flex: 1, flexDirection: "row" }}>
-        <View style={{ flex: 1 }}>
-          {store.activeTab() === "log" ? (
-            <LogsPage store={store} />
-          ) : store.activeTab() === "setting" ? (
-            <SettingsPage store={store} />
-          ) : (
-            <TasksPage store={store} />
-          )}
-        </View>
-
-        {/* Optional Mini Transfer Bar Drawer (/bar-page equivalent) */}
-        {store.miniBarOpen() ? <MiniBarDrawer store={store} /> : null}
+      <View style={{ flex: 1 }}>
+        {store.activeTab() === "log" ? (
+          <LogsPage store={store} />
+        ) : store.activeTab() === "setting" ? (
+          <SettingsPage store={store} />
+        ) : (
+          <TasksPage store={store} />
+        )}
       </View>
 
       {/* Modals */}

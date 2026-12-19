@@ -158,16 +158,6 @@
     "emptySearch": "没有匹配的日志记录",
     "emptyAll": "暂无日志"
   },
-  "miniBar": {
-    "title": "传输与最近完成",
-    "collapse": "收起",
-    "noTasks": "暂无同步任务",
-    "syncingCount": "正在同步 %{count} 个任务",
-    "allPaused": "所有任务均已暂停",
-    "errorCount": "%{count} 个任务存在异常",
-    "allCompleted": "全部 %{count} 个任务已同步完成",
-    "empty": "暂无传输记录"
-  },
   "settings": {
     "title": "设置",
     "subtitle": "管理全局限速、日志清理规则与已连接 NAS 设备",

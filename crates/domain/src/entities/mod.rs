@@ -1,5 +1,4 @@
 mod account;
-mod counter;
 mod file_status;
 mod settings;
 mod sync_log;
@@ -10,7 +9,6 @@ pub use account::{
     FNOS_DEFAULT_HTTPS_PORT, NasAccount, NasServerProbe, RemoteDirEntry, StoragePoolInfo,
     TEAM_FOLDER_SEGMENT, is_private_host, parse_fnos_address,
 };
-pub use counter::Counter;
 pub use file_status::{
     CloudVfsAction, FileStatusIndex, FileSyncIndicator, LocalPathProbe, TaskIndexChanges,
     TaskOverlayState, format_overlay_codes,
