@@ -103,16 +103,16 @@ function createAppShellHarnessGateway(mode: AppHarnessMode): SyncGateway {
     ) as BootstrapDto;
 
   return {
-    getBootstrap: () => ({ ok: true, data: snapshot() }),
-    probeServer: () => ({ ok: false, error: "offline test harness" }),
-    connectNas: () => ({ ok: false, error: "offline test harness" }),
-    deleteAccount: (accountId) => {
+    getBootstrap: async () => ({ ok: true, data: snapshot() }),
+    probeServer: async () => ({ ok: false, error: "offline test harness" }),
+    connectNas: async () => ({ ok: false, error: "offline test harness" }),
+    deleteAccount: async (accountId) => {
       accounts = accounts.filter((a) => a.id !== accountId);
       tasks = tasks.filter((t) => t.nasAccId !== accountId);
       return { ok: true, data: { deleted: accountId } };
     },
-    discoverLanDevices: () => ({ ok: true, data: [] }),
-    listRemoteDirs: (_accountId, path, isTeam) => ({
+    discoverLanDevices: async () => ({ ok: true, data: [] }),
+    listRemoteDirs: async (_accountId, path, isTeam) => ({
       ok: true,
       data: path
         ? []
@@ -128,36 +128,29 @@ function createAppShellHarnessGateway(mode: AppHarnessMode): SyncGateway {
             },
           ],
     }),
-    createRemoteDir: (_accountId, path) => ({ ok: true, data: { path } }),
-    listLocalDirs: () => ({ ok: true, data: [] }),
-    pickLocalFolder: () => ({ ok: true, data: { path: null } }),
-    createTask: () => ({ ok: false, error: "not implemented" }),
-    updateTask: () => ({ ok: false, error: "not implemented" }),
-    pauseTask: () => ({ ok: false, error: "not implemented" }),
-    resumeTask: () => ({ ok: false, error: "not implemented" }),
-    setOpenCloud: () => ({ ok: false, error: "not implemented" }),
-    deleteTask: (taskId) => {
+    createRemoteDir: async (_accountId, path) => ({ ok: true, data: { path } }),
+    listLocalDirs: async () => ({ ok: true, data: [] }),
+    pickLocalFolder: async () => ({ ok: true, data: { path: null } }),
+    createTask: async () => ({ ok: false, error: "not implemented" }),
+    updateTask: async () => ({ ok: false, error: "not implemented" }),
+    pauseTask: async () => ({ ok: false, error: "not implemented" }),
+    resumeTask: async () => ({ ok: false, error: "not implemented" }),
+    setOpenCloud: async () => ({ ok: false, error: "not implemented" }),
+    deleteTask: async (taskId) => {
       tasks = tasks.filter((t) => t.id !== taskId);
       return { ok: true, data: { deleted: taskId } };
     },
-    runSyncNow: (taskId) => ({
+    runSyncNow: async (taskId) => ({
       ok: true,
       data: {
         taskId,
-        localFilesScanned: 0,
-        remoteFilesScanned: 0,
-        uploadedCount: 0,
-        downloadedCount: 0,
-        dirsCreated: 0,
-        skippedFiltered: 0,
-        errorCount: 0,
-        summary: "同步完成",
+        queued: true,
       },
     }),
-    queryLogs: () => ({ ok: true, data: [] }),
-    clearLogs: () => ({ ok: true, data: { cleared: true } }),
-    exportLogs: () => ({ ok: true, data: { path: "/tmp/logs.csv" } }),
-    updateSettings: (next) => {
+    queryLogs: async () => ({ ok: true, data: [] }),
+    clearLogs: async () => ({ ok: true, data: { cleared: true } }),
+    exportLogs: async () => ({ ok: true, data: { path: "/tmp/logs.csv" } }),
+    updateSettings: async (next) => {
       settings = { ...next };
       return { ok: true, data: { ...settings } };
     },

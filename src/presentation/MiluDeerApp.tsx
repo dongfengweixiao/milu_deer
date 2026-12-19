@@ -28,6 +28,7 @@ export interface MiluDeerAppProps {
 
 export function MiluDeerApp(props: MiluDeerAppProps) {
   const store = createSyncStore(props.gateway);
+  cleanup(() => store.dispose());
   const trayPopupOpen = signal<boolean>(false);
   const trayPopupPosition = signal<Point | "center">("center");
   let mainWindowRef: WindowRef | null = null;
@@ -67,7 +68,7 @@ export function MiluDeerApp(props: MiluDeerAppProps) {
     if (Date.now() - lastPopupBlurAt < TRAY_BLUR_TOGGLE_DEBOUNCE_MS) {
       return;
     }
-    store.refreshBootstrap();
+    void store.refreshBootstrap();
     trayPopupPosition.set(
       computeTrayPopupPosition(bounds, displays(), TRAY_POPUP_SIZE),
     );

@@ -134,13 +134,17 @@ export function isSameSettings(a: AppSettingsDto, b: AppSettingsDto): boolean {
 }
 
 export function isSameEnvPrefill(
-  a: EnvPrefillDto | null,
-  b: EnvPrefillDto | null,
+  a: EnvPrefillDto | null | undefined,
+  b: EnvPrefillDto | null | undefined,
 ): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
+  const normA = a ?? null;
+  const normB = b ?? null;
+  if (normA === normB) return true;
+  if (!normA || !normB) return false;
   return (
-    a.url === b.url && a.username === b.username && a.password === b.password
+    normA.url === normB.url &&
+    normA.username === normB.username &&
+    normA.password === normB.password
   );
 }
 

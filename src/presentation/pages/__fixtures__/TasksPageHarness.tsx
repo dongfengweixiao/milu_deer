@@ -1,4 +1,4 @@
-import { host, mount, View } from "nsh";
+import { cleanup, host, mount, View } from "nsh";
 import { Window } from "nsh/desktop";
 import {
   defaultFilterRule,
@@ -135,9 +135,9 @@ function createHarnessGateway(): {
     ) as BootstrapDto;
 
   const gateway: SyncGateway = {
-    getBootstrap: () => ({ ok: true, data: snapshot() }),
-    probeServer: () => ({ ok: false, error: "not implemented" }),
-    connectNas: (_address, username, password, _preferHttps) => {
+    getBootstrap: async () => ({ ok: true, data: snapshot() }),
+    probeServer: async () => ({ ok: false, error: "not implemented" }),
+    connectNas: async (_address, username, password, _preferHttps) => {
       if (password !== "new-pass-2026") {
         return { ok: false, error: "密码错误" };
       }
@@ -155,58 +155,51 @@ function createHarnessGateway(): {
       }
       return { ok: true, data: JSON.parse(JSON.stringify(matched)) as NasAccountDto };
     },
-    deleteAccount: (accountId) => {
+    deleteAccount: async (accountId) => {
       accounts = accounts.filter((a) => a.id !== accountId);
       tasks = tasks.filter((t) => t.nasAccId !== accountId);
       return { ok: true, data: { deleted: accountId } };
     },
-    discoverLanDevices: () => ({ ok: true, data: [] }),
-    listRemoteDirs: () => ({ ok: true, data: [] }),
-    createRemoteDir: () => ({ ok: false, error: "not implemented" }),
-    listLocalDirs: () => ({ ok: true, data: [] }),
-    pickLocalFolder: () => ({ ok: true, data: { path: null } }),
-    createTask: () => ({ ok: false, error: "not implemented" }),
-    updateTask: () => ({ ok: false, error: "not implemented" }),
-    pauseTask: (taskId) => {
+    discoverLanDevices: async () => ({ ok: true, data: [] }),
+    listRemoteDirs: async () => ({ ok: true, data: [] }),
+    createRemoteDir: async () => ({ ok: false, error: "not implemented" }),
+    listLocalDirs: async () => ({ ok: true, data: [] }),
+    pickLocalFolder: async () => ({ ok: true, data: { path: null } }),
+    createTask: async () => ({ ok: false, error: "not implemented" }),
+    updateTask: async () => ({ ok: false, error: "not implemented" }),
+    pauseTask: async (taskId) => {
       const target = tasks.find((t) => t.id === taskId);
       if (!target) return { ok: false, error: "not found" };
       target.status = 3;
       return { ok: true, data: JSON.parse(JSON.stringify(target)) as SyncTaskDto };
     },
-    resumeTask: (taskId) => {
+    resumeTask: async (taskId) => {
       const target = tasks.find((t) => t.id === taskId);
       if (!target) return { ok: false, error: "not found" };
       target.status = 4;
       return { ok: true, data: JSON.parse(JSON.stringify(target)) as SyncTaskDto };
     },
-    setOpenCloud: (taskId, openCloud) => {
+    setOpenCloud: async (taskId, openCloud) => {
       const target = tasks.find((t) => t.id === taskId);
       if (!target) return { ok: false, error: "not found" };
       target.openCloud = openCloud;
       return { ok: true, data: JSON.parse(JSON.stringify(target)) as SyncTaskDto };
     },
-    deleteTask: (taskId) => {
+    deleteTask: async (taskId) => {
       tasks = tasks.filter((t) => t.id !== taskId);
       return { ok: true, data: { deleted: taskId } };
     },
-    runSyncNow: (taskId) => ({
+    runSyncNow: async (taskId) => ({
       ok: true,
       data: {
         taskId,
-        localFilesScanned: 1,
-        remoteFilesScanned: 1,
-        uploadedCount: 0,
-        downloadedCount: 0,
-        dirsCreated: 0,
-        skippedFiltered: 0,
-        errorCount: 0,
-        summary: "同步完成",
+        queued: true,
       },
     }),
-    queryLogs: () => ({ ok: true, data: [] }),
-    clearLogs: () => ({ ok: true, data: { cleared: true } }),
-    exportLogs: () => ({ ok: false, error: "not implemented" }),
-    updateSettings: (next) => {
+    queryLogs: async () => ({ ok: true, data: [] }),
+    clearLogs: async () => ({ ok: true, data: { cleared: true } }),
+    exportLogs: async () => ({ ok: false, error: "not implemented" }),
+    updateSettings: async (next) => {
       settings = { ...next };
       return { ok: true, data: { ...settings } };
     },
@@ -240,6 +233,7 @@ function createHarnessGateway(): {
 function TasksPageHarnessApp() {
   const harness = createHarnessGateway();
   const store = createSyncStore(harness.gateway);
+  cleanup(() => store.dispose());
 
   host.on<{ taskId: number; status: number }>("setTaskStatus", (data) => {
     harness.setTaskStatus(data.taskId, data.status);

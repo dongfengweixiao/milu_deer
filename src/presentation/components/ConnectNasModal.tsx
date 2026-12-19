@@ -95,10 +95,12 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
     scanCompleted.set(false);
     scanTimer = setTimeout(() => {
       if (mySeq !== scanSeq) return;
-      store.discoverLanDevices();
-      if (mySeq !== scanSeq) return;
-      scanning.set(false);
-      scanCompleted.set(true);
+      void (async () => {
+        await store.discoverLanDevices();
+        if (mySeq !== scanSeq) return;
+        scanning.set(false);
+        scanCompleted.set(true);
+      })();
     }, 80);
   };
 
@@ -151,7 +153,7 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
     view.set("login");
   };
 
-  const handleConnectServer = () => {
+  const handleConnectServer = async () => {
     if (!canProceedConnect()) return;
     const raw = address().trim();
     const explicitHttp = raw.toLowerCase().startsWith("http://");
@@ -161,40 +163,42 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
     probing.set(true);
     connectError.set(null);
 
-    let probe = store.probeServer(raw, initialHttps);
+    try {
+      let probe = await store.probeServer(raw, initialHttps);
 
-    // Smart LAN fallback matching leaping_tiger: if bare IP with HTTPS (5667) fails,
-    // automatically probe local HTTP (5666) so LAN HTTP servers connect seamlessly.
-    if ((!probe || !probe.reachable) && !explicitHttps && !raw.includes(":")) {
-      const httpProbe = store.probeServer(raw, false);
-      if (httpProbe && httpProbe.reachable) {
-        probe = httpProbe;
+      // Smart LAN fallback: if bare IP with HTTPS (5667) fails,
+      // automatically probe local HTTP (5666) so LAN HTTP servers connect seamlessly.
+      if ((!probe || !probe.reachable) && !explicitHttps && !raw.includes(":")) {
+        const httpProbe = await store.probeServer(raw, false);
+        if (httpProbe && httpProbe.reachable) {
+          probe = httpProbe;
+        }
       }
+
+      if (!probe || !probe.reachable) {
+        connectError.set(t("connect.deviceNotFound"));
+        return;
+      }
+
+      if (!probe.syncAppInstalled) {
+        connectError.set(t("connect.syncAppMissing"));
+        return;
+      }
+
+      const effectiveAddr = probe.useHttps
+        ? `https://${probe.host}:${probe.port}`
+        : `http://${probe.host}:${probe.port}`;
+      enterLoginForServer({
+        addr: effectiveAddr,
+        hostName: probe.fnId || probe.host,
+        endpoint: `${probe.host}:${probe.port}`,
+        useHttps: probe.useHttps,
+        edition: probe.osEdition,
+        fnId: probe.fnId,
+      });
+    } finally {
+      probing.set(false);
     }
-
-    probing.set(false);
-
-    if (!probe || !probe.reachable) {
-      connectError.set(t("connect.deviceNotFound"));
-      return;
-    }
-
-    if (!probe.syncAppInstalled) {
-      connectError.set(t("connect.syncAppMissing"));
-      return;
-    }
-
-    const effectiveAddr = probe.useHttps
-      ? `https://${probe.host}:${probe.port}`
-      : `http://${probe.host}:${probe.port}`;
-    enterLoginForServer({
-      addr: effectiveAddr,
-      hostName: probe.fnId || probe.host,
-      endpoint: `${probe.host}:${probe.port}`,
-      useHttps: probe.useHttps,
-      edition: probe.osEdition,
-      fnId: probe.fnId,
-    });
   };
 
   const handleSelectDiscoveredDevice = (dev: DiscoveredDeviceDto) => {
@@ -231,13 +235,13 @@ export function ConnectNasModal(props: ConnectNasModalProps) {
     return effectiveUser.length > 0 && password().length > 0 && !store.busy();
   };
 
-  const handleSubmitLogin = () => {
+  const handleSubmitLogin = async () => {
     if (!canSubmitLogin()) return;
     loginError.set(null);
     const effectiveAddr = reloginTarget ? reloginAddr : address().trim();
     const effectiveUser = reloginTarget ? reloginTarget.username : username().trim();
     const effectiveHttps = reloginTarget ? reloginTarget.useHttps : resolvedUseHttps();
-    const ok = store.connectNas(
+    const ok = await store.connectNas(
       effectiveAddr,
       effectiveUser,
       password(),

@@ -495,9 +495,15 @@ impl FnosNasGateway {
         let rt = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
+            .thread_name("milu-net")
             .build()
             .expect("failed to start tokio runtime");
-        Self { rt: Arc::new(rt) }
+        Self::with_runtime(Arc::new(rt))
+    }
+
+    /// Creates a gateway sharing an externally managed Tokio runtime.
+    pub fn with_runtime(rt: Arc<Runtime>) -> Self {
+        Self { rt }
     }
 }
 

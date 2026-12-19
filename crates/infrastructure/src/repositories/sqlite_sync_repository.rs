@@ -88,7 +88,7 @@ fn escape_like_pattern(input: &str) -> String {
 /// - `EnvelopeCipher` (`keyring` master key + AES-256-GCM) for sensitive login credentials
 /// - `TomlSettingsStore` (`settings.toml`) for application preferences
 pub struct SqliteSyncRepository {
-    runtime: Runtime,
+    runtime: Arc<Runtime>,
     pool: SqlitePool,
     cipher: EnvelopeCipher,
     settings_store: TomlSettingsStore,
@@ -135,17 +135,25 @@ impl SqliteSyncRepository {
         paths: &AppPaths,
         key_store: Arc<dyn MasterKeyStore>,
     ) -> Result<Self, DomainError> {
-        fs::create_dir_all(&paths.config_dir)
-            .map_err(|e| DomainError::Storage(format!("创建配置目录失败: {e}")))?;
-        fs::create_dir_all(&paths.data_dir)
-            .map_err(|e| DomainError::Storage(format!("创建数据目录失败: {e}")))?;
-
         let runtime = RuntimeBuilder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
             .thread_name("milu-sqlx")
             .build()
             .map_err(|e| DomainError::Storage(format!("创建 SQLite 异步运行时失败: {e}")))?;
+        Self::open_with_paths_and_runtime(paths, key_store, Arc::new(runtime))
+    }
+
+    /// Opens a repository rooted at `paths` sharing an externally managed Tokio runtime.
+    pub fn open_with_paths_and_runtime(
+        paths: &AppPaths,
+        key_store: Arc<dyn MasterKeyStore>,
+        runtime: Arc<Runtime>,
+    ) -> Result<Self, DomainError> {
+        fs::create_dir_all(&paths.config_dir)
+            .map_err(|e| DomainError::Storage(format!("创建配置目录失败: {e}")))?;
+        fs::create_dir_all(&paths.data_dir)
+            .map_err(|e| DomainError::Storage(format!("创建数据目录失败: {e}")))?;
 
         let opts = SqliteConnectOptions::new()
             .filename(&paths.sqlite_db)
@@ -185,12 +193,14 @@ impl SqliteSyncRepository {
     /// Creates an isolated in-memory SQLite + in-memory keyring + in-memory settings
     /// repository for fast unit tests.
     pub fn in_memory() -> Result<Self, DomainError> {
-        let runtime = RuntimeBuilder::new_multi_thread()
-            .worker_threads(1)
-            .enable_all()
-            .thread_name("milu-sqlx-mem")
-            .build()
-            .map_err(|e| DomainError::Storage(format!("创建内存 SQLite 运行时失败: {e}")))?;
+        let runtime = Arc::new(
+            RuntimeBuilder::new_multi_thread()
+                .worker_threads(1)
+                .enable_all()
+                .thread_name("milu-sqlx-mem")
+                .build()
+                .map_err(|e| DomainError::Storage(format!("创建内存 SQLite 运行时失败: {e}")))?,
+        );
 
         let opts = SqliteConnectOptions::from_str("sqlite::memory:")
             .map_err(|e| DomainError::Storage(format!("解析内存 SQLite 连接串失败: {e}")))?

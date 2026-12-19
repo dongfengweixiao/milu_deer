@@ -1282,8 +1282,6 @@ dependencies = [
  "milu-deer-domain",
  "milu-deer-infrastructure",
  "nsh-core",
- "serde",
- "serde_json",
  "tracing",
 ]
 

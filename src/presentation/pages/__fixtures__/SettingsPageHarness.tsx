@@ -1,4 +1,4 @@
-import { host, mount, signal, View } from "nsh";
+import { cleanup, host, mount, signal, View } from "nsh";
 import { Window } from "nsh/desktop";
 import type {
   AppSettingsDto,
@@ -49,26 +49,26 @@ function createSettingsHarnessGateway(
     ) as BootstrapDto;
 
   return {
-    getBootstrap: () => ({ ok: true, data: snapshot() }),
-    probeServer: () => ({ ok: false, error: "unused" }),
-    connectNas: () => ({ ok: false, error: "unused" }),
-    deleteAccount: () => ({ ok: false, error: "unused" }),
-    discoverLanDevices: () => ({ ok: true, data: [] }),
-    listRemoteDirs: () => ({ ok: true, data: [] }),
-    createRemoteDir: () => ({ ok: false, error: "unused" }),
-    listLocalDirs: () => ({ ok: true, data: [] }),
-    pickLocalFolder: () => ({ ok: true, data: { path: null } }),
-    createTask: () => ({ ok: false, error: "unused" }),
-    updateTask: () => ({ ok: false, error: "unused" }),
-    pauseTask: () => ({ ok: false, error: "unused" }),
-    resumeTask: () => ({ ok: false, error: "unused" }),
-    setOpenCloud: () => ({ ok: false, error: "unused" }),
-    deleteTask: () => ({ ok: false, error: "unused" }),
-    runSyncNow: () => ({ ok: false, error: "unused" }),
-    queryLogs: () => ({ ok: true, data: [] }),
-    clearLogs: () => ({ ok: true, data: { cleared: true } }),
-    exportLogs: () => ({ ok: false, error: "unused" }),
-    updateSettings: (next) => {
+    getBootstrap: async () => ({ ok: true, data: snapshot() }),
+    probeServer: async () => ({ ok: false, error: "unused" }),
+    connectNas: async () => ({ ok: false, error: "unused" }),
+    deleteAccount: async () => ({ ok: false, error: "unused" }),
+    discoverLanDevices: async () => ({ ok: true, data: [] }),
+    listRemoteDirs: async () => ({ ok: true, data: [] }),
+    createRemoteDir: async () => ({ ok: false, error: "unused" }),
+    listLocalDirs: async () => ({ ok: true, data: [] }),
+    pickLocalFolder: async () => ({ ok: true, data: { path: null } }),
+    createTask: async () => ({ ok: false, error: "unused" }),
+    updateTask: async () => ({ ok: false, error: "unused" }),
+    pauseTask: async () => ({ ok: false, error: "unused" }),
+    resumeTask: async () => ({ ok: false, error: "unused" }),
+    setOpenCloud: async () => ({ ok: false, error: "unused" }),
+    deleteTask: async () => ({ ok: false, error: "unused" }),
+    runSyncNow: async () => ({ ok: false, error: "unused" }),
+    queryLogs: async () => ({ ok: true, data: [] }),
+    clearLogs: async () => ({ ok: true, data: { cleared: true } }),
+    exportLogs: async () => ({ ok: false, error: "unused" }),
+    updateSettings: async (next) => {
       settings = { ...next };
       onSaved(settings);
       return { ok: true, data: { ...settings } };
@@ -95,6 +95,7 @@ function SettingsPageHarnessApp() {
     },
   );
   const store = createSyncStore(gateway);
+  cleanup(() => store.dispose());
 
   return (
     <View style={{ flex: 1, backgroundColor: store.darkMode() ? "#171A1F" : "#FFFFFF" }}>

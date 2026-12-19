@@ -1,6 +1,8 @@
 import {
+  computed,
   effect,
   Image,
+  linkedSignal,
   Overlay,
   Scroll,
   signal,
@@ -142,33 +144,39 @@ function SettingSwitchRow(props: SettingSwitchRowProps) {
 export function SettingsPage(props: SettingsPageProps) {
   const { store } = props;
   const p = () => getPalette(store.darkMode());
-  const initial = store.settings();
 
-  const autoStart = signal<boolean>(initial.autoStart);
-  const autoUpdate = signal<boolean>(initial.autoUpdate);
+  const persistedAutoStart = computed(() => store.settings().autoStart);
+  const persistedAutoUpdate = computed(() => store.settings().autoUpdate);
+  const persistedUploadLimit = computed(
+    () => store.settings().globalUploadSpeedLimit,
+  );
+  const persistedDownloadLimit = computed(
+    () => store.settings().globalDownloadSpeedLimit,
+  );
+  const persistedLogSaveSize = computed(() => store.settings().logSaveSize);
+  const persistedLogSaveDay = computed(() => store.settings().logSaveDay);
+
+  const autoStart = linkedSignal(() => persistedAutoStart());
+  const autoUpdate = linkedSignal(() => persistedAutoUpdate());
 
   // Global speed limits (checkbox checked => limited; unchecked => unlimited "-1")
-  const uploadLimited = signal<boolean>(initial.globalUploadSpeedLimit > 0);
-  const uploadLimitText = signal<string>(
-    initial.globalUploadSpeedLimit > 0
-      ? String(initial.globalUploadSpeedLimit)
-      : "1024",
+  const uploadLimited = linkedSignal(() => persistedUploadLimit() > 0);
+  const uploadLimitText = linkedSignal(() =>
+    persistedUploadLimit() > 0 ? String(persistedUploadLimit()) : "1024",
   );
-  const downloadLimited = signal<boolean>(initial.globalDownloadSpeedLimit > 0);
-  const downloadLimitText = signal<string>(
-    initial.globalDownloadSpeedLimit > 0
-      ? String(initial.globalDownloadSpeedLimit)
-      : "2048",
+  const downloadLimited = linkedSignal(() => persistedDownloadLimit() > 0);
+  const downloadLimitText = linkedSignal(() =>
+    persistedDownloadLimit() > 0 ? String(persistedDownloadLimit()) : "2048",
   );
 
   // Sync log cleanup rules (checkbox checked => active limit; unchecked => unlimited "0")
-  const logCountLimited = signal<boolean>(initial.logSaveSize > 0);
-  const logSaveSize = signal<number>(
-    initial.logSaveSize > 0 ? initial.logSaveSize : 1_000_000,
+  const logCountLimited = linkedSignal(() => persistedLogSaveSize() > 0);
+  const logSaveSize = linkedSignal(() =>
+    persistedLogSaveSize() > 0 ? persistedLogSaveSize() : 1_000_000,
   );
-  const logDayLimited = signal<boolean>(initial.logSaveDay > 0);
-  const logSaveDay = signal<number>(
-    initial.logSaveDay > 0 ? initial.logSaveDay : 360,
+  const logDayLimited = linkedSignal(() => persistedLogSaveDay() > 0);
+  const logSaveDay = linkedSignal(() =>
+    persistedLogSaveDay() > 0 ? persistedLogSaveDay() : 360,
   );
   const openDropdown = signal<"language" | "count" | "day" | null>(null);
   const languageSelectRef = signal<ViewRef | null>(null);
@@ -179,7 +187,7 @@ export function SettingsPage(props: SettingsPageProps) {
     applyLanguagePreference(store.settings().language);
   });
 
-  const saveAll = () => {
+  const saveAll = async () => {
     openDropdown.set(null);
     const upLimit = uploadLimited()
       ? Math.max(1, Number.parseInt(uploadLimitText(), 10) || 1024)
@@ -190,7 +198,7 @@ export function SettingsPage(props: SettingsPageProps) {
     const days = logDayLimited() ? Math.max(1, logSaveDay()) : 0;
     const size = logCountLimited() ? Math.max(10_000, logSaveSize()) : 0;
 
-    store.updateSettings({
+    await store.updateSettings({
       autoStart: autoStart(),
       autoUpdate: store.updateCheckEnabled() ? autoUpdate() : false,
       language: store.settings().language,

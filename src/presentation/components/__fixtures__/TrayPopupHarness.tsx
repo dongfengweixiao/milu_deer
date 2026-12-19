@@ -1,4 +1,4 @@
-import { host, mount, signal, View } from "nsh";
+import { cleanup, host, mount, signal, View } from "nsh";
 import { Application, Window, type WindowRef } from "nsh/desktop";
 import {
   defaultFilterRule,
@@ -59,37 +59,38 @@ function createTrayHarnessGateway() {
     summary: computeSummary(tasks),
     envPrefill: null,
     appVersion: "0.1.0",
+    updateCheckEnabled: true,
   });
 
   const gateway: SyncGateway = {
-    getBootstrap: () => ({ ok: true, data: getBootstrap() }),
-    probeServer: () => ({ ok: false, error: "unused" }),
-    connectNas: () => ({ ok: false, error: "unused" }),
-    deleteAccount: () => ({ ok: true, data: { deleted: 0 } }),
-    discoverLanDevices: () => ({ ok: true, data: [] }),
-    listRemoteDirs: () => ({ ok: true, data: [] }),
-    createRemoteDir: () => ({ ok: true, data: { path: "" } }),
-    listLocalDirs: () => ({ ok: true, data: [] }),
-    pickLocalFolder: () => ({ ok: true, data: { path: null } }),
-    createTask: () => ({ ok: false, error: "unused" }),
-    updateTask: () => ({ ok: false, error: "unused" }),
-    pauseTask: (id) => {
+    getBootstrap: async () => ({ ok: true, data: getBootstrap() }),
+    probeServer: async () => ({ ok: false, error: "unused" }),
+    connectNas: async () => ({ ok: false, error: "unused" }),
+    deleteAccount: async () => ({ ok: true, data: { deleted: 0 } }),
+    discoverLanDevices: async () => ({ ok: true, data: [] }),
+    listRemoteDirs: async () => ({ ok: true, data: [] }),
+    createRemoteDir: async () => ({ ok: true, data: { path: "" } }),
+    listLocalDirs: async () => ({ ok: true, data: [] }),
+    pickLocalFolder: async () => ({ ok: true, data: { path: null } }),
+    createTask: async () => ({ ok: false, error: "unused" }),
+    updateTask: async () => ({ ok: false, error: "unused" }),
+    pauseTask: async (id) => {
       tasks = tasks.map((t) => (t.id === id ? { ...t, status: 3 } : t));
       const t = tasks.find((x) => x.id === id)!;
       return { ok: true, data: { ...t } };
     },
-    resumeTask: (id) => {
+    resumeTask: async (id) => {
       tasks = tasks.map((t) => (t.id === id ? { ...t, status: 4 } : t));
       const t = tasks.find((x) => x.id === id)!;
       return { ok: true, data: { ...t } };
     },
-    setOpenCloud: () => ({ ok: false, error: "unused" }),
-    deleteTask: () => ({ ok: true, data: { deleted: 0 } }),
-    runSyncNow: () => ({ ok: false, error: "unused" }),
-    queryLogs: () => ({ ok: true, data: logs.map((l) => ({ ...l })) }),
-    clearLogs: () => ({ ok: true, data: { cleared: true } }),
-    exportLogs: () => ({ ok: true, data: { path: "" } }),
-    updateSettings: (s) => ({ ok: true, data: s }),
+    setOpenCloud: async () => ({ ok: false, error: "unused" }),
+    deleteTask: async () => ({ ok: true, data: { deleted: 0 } }),
+    runSyncNow: async () => ({ ok: false, error: "unused" }),
+    queryLogs: async () => ({ ok: true, data: logs.map((l) => ({ ...l })) }),
+    clearLogs: async () => ({ ok: true, data: { cleared: true } }),
+    exportLogs: async () => ({ ok: true, data: { path: "" } }),
+    updateSettings: async (s) => ({ ok: true, data: s }),
   };
 
   return {
@@ -167,6 +168,7 @@ function createTrayHarnessGateway() {
 function TrayPopupHarness() {
   const harness = createTrayHarnessGateway();
   const store = createSyncStore(harness.gateway);
+  cleanup(() => store.dispose());
   const appOpenedCount = signal<number>(0);
   const settingsOpenedCount = signal<number>(0);
   const targetOpen = signal<boolean>(false);
@@ -185,12 +187,12 @@ function TrayPopupHarness() {
 
   host.on("setPopulated", () => {
     harness.setPopulated();
-    store.refreshBootstrap();
+    void store.refreshBootstrap();
   });
 
   host.on("setEmpty", () => {
     harness.setEmpty();
-    store.refreshBootstrap();
+    void store.refreshBootstrap();
   });
 
   host.on("hideTarget", () => {

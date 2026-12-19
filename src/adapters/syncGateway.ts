@@ -1,208 +1,45 @@
-import { SyncController } from "milu-deer-native";
+import {
+  SyncController,
+  type AppSettingsDto,
+  type BootstrapDto,
+  type CreateTaskPayloadDto,
+  type DashboardSummaryDto,
+  type DiscoveredDeviceDto,
+  type EnvPrefillDto,
+  type FilterRuleDto,
+  type LocalDirItemDto,
+  type LogQueryPayloadDto,
+  type NasAccountDto,
+  type NasServerProbeDto,
+  type RemoteDirEntryDto,
+  type SyncLogEntryDto,
+  type SyncModeDto,
+  type SyncTaskDto,
+  type SyncTriggerResultDto,
+  type UpdateTaskPayloadDto,
+} from "milu-deer-native";
 
-export type SyncMode = "twoWay" | "uploadOnly" | "downloadOnly";
+export type SyncMode = SyncModeDto;
 export type NavTab = "task" | "log" | "setting";
 
-export interface NasAccountDto {
-  id: number;
-  nasId: string;
-  uid: number;
-  nasName: string;
-  address: string;
-  host: string;
-  port: number;
-  useHttps: boolean;
-  username: string;
-  connType: string;
-  fnId: string | null;
-  fnosVersion: string;
-  osEdition: string;
-  syncAppInstalled: boolean;
-  connected: boolean;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface NasServerProbeDto {
-  address: string;
-  host: string;
-  port: number;
-  useHttps: boolean;
-  connType: string;
-  reachable: boolean;
-  syncAppInstalled: boolean;
-  fnId: string | null;
-  osEdition: string | null;
-  syncServerVersion: string | null;
-  message: string;
-}
-
-export interface DiscoveredDeviceDto {
-  host: string;
-  port: number;
-  fnId: string | null;
-  hostName: string;
-  syncAppInstalled: boolean;
-  latencyMs: number;
-}
-
-export interface RemoteDirEntryDto {
-  name: string;
-  path: string;
-  isDir: boolean;
-  size: number;
-  mtime: number;
-  volume: number;
-  isTeam: boolean;
-}
-
-export interface LocalDirItemDto {
-  name: string;
-  path: string;
-  isDir: boolean;
-  size: number;
-}
-
-export interface FilterRuleDto {
-  ignoreDotfiles: boolean;
-  enableIgnoreExt: boolean;
-  ignoreExtensions: string[];
-  enableSizeLower: boolean;
-  sizeLowerBound: number;
-  enableSizeUpper: boolean;
-  sizeUpperBound: number;
-}
-
-export interface SyncTaskDto {
-  id: number;
-  nasAccId: number;
-  name: string;
-  address: string;
-  connType: string;
-  mode: SyncMode;
-  nasPath: string;
-  pcPath: string;
-  status: number;
-  openCloud: boolean;
-  openMirror: boolean;
-  filterRule: FilterRuleDto;
-  selectivePaths: string[];
-  totalItems: number;
-  syncedItems: number;
-  errorItems: number;
-  uploadSpeedBps: number;
-  downloadSpeedBps: number;
-  lastSyncAt: number | null;
-  lastError: string | null;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export interface SyncLogEntryDto {
-  id: number;
-  taskId: number;
-  taskName: string;
-  isDir: boolean;
-  name: string;
-  path: string;
-  syncFolder: string;
-  actionCode: number;
-  actionLabel: string;
-  status: number;
-  fileSize: number;
-  failedCode: number;
-  failedText: string | null;
-  createdAt: number;
-}
-
-export interface AppSettingsDto {
-  autoStart: boolean;
-  autoUpdate: boolean;
-  language: string;
-  darkMode: boolean;
-  logSaveDay: number;
-  logSaveSize: number;
-  globalUploadSpeedLimit: number;
-  globalDownloadSpeedLimit: number;
-}
-
-export interface DashboardSummaryDto {
-  totalTasks: number;
-  syncingTasks: number;
-  pausedTasks: number;
-  completedTasks: number;
-  errorTasks: number;
-  connectedAccounts: number;
-  totalUploadBps: number;
-  totalDownloadBps: number;
-  globalStatus: string;
-}
-
-export interface EnvPrefillDto {
-  url: string;
-  username: string;
-  password: string;
-}
-
-export interface BootstrapDto {
-  accounts: NasAccountDto[];
-  tasks: SyncTaskDto[];
-  recentLogs: SyncLogEntryDto[];
-  settings: AppSettingsDto;
-  summary: DashboardSummaryDto;
-  envPrefill: EnvPrefillDto | null;
-  appVersion: string;
-  updateCheckEnabled?: boolean;
-}
-
-export interface SyncCycleReportDto {
-  taskId: number;
-  localFilesScanned: number;
-  remoteFilesScanned: number;
-  uploadedCount: number;
-  downloadedCount: number;
-  deletedLocalCount?: number;
-  deletedRemoteCount?: number;
-  conflictCount?: number;
-  dirsCreated: number;
-  skippedFiltered: number;
-  errorCount: number;
-  bytesUploaded?: number;
-  bytesDownloaded?: number;
-  summary: string;
-}
-
-export interface CreateTaskPayload {
-  nasAccId: number;
-  name: string;
-  mode: SyncMode;
-  nasPath: string;
-  pcPath: string;
-  openCloud: boolean;
-  openMirror: boolean;
-  filterRule: FilterRuleDto;
-  selectivePaths: string[];
-}
-
-export interface UpdateTaskPayload {
-  taskId: number;
-  name: string;
-  mode: SyncMode;
-  nasPath: string;
-  pcPath: string;
-  openCloud: boolean;
-  openMirror: boolean;
-  filterRule: FilterRuleDto;
-  selectivePaths: string[];
-}
-
-export interface LogQueryPayload {
-  taskId?: number | null;
-  status?: number | null;
-  searchQuery?: string;
-  days?: number | null;
-  limit?: number;
-}
+export type {
+  AppSettingsDto,
+  BootstrapDto,
+  CreateTaskPayloadDto as CreateTaskPayload,
+  DashboardSummaryDto,
+  DiscoveredDeviceDto,
+  EnvPrefillDto,
+  FilterRuleDto,
+  LocalDirItemDto,
+  LogQueryPayloadDto as LogQueryPayload,
+  NasAccountDto,
+  NasServerProbeDto,
+  RemoteDirEntryDto,
+  SyncLogEntryDto,
+  SyncTaskDto,
+  SyncTriggerResultDto,
+  UpdateTaskPayloadDto as UpdateTaskPayload,
+};
 
 export interface GatewayResult<T> {
   ok: boolean;
@@ -211,46 +48,60 @@ export interface GatewayResult<T> {
 }
 
 /**
- * UI-side port abstracting the native Rust `SyncController` bridge.
+ * UI-side port abstracting the async native Rust `SyncController` bridge.
  */
 export interface SyncGateway {
-  getBootstrap(): GatewayResult<BootstrapDto>;
-  probeServer(address: string, preferHttps: boolean): GatewayResult<NasServerProbeDto>;
+  getBootstrap(): Promise<GatewayResult<BootstrapDto>>;
+  probeServer(
+    address: string,
+    preferHttps: boolean,
+  ): Promise<GatewayResult<NasServerProbeDto>>;
   connectNas(
     address: string,
     username: string,
     password: string,
     preferHttps: boolean,
-  ): GatewayResult<NasAccountDto>;
-  deleteAccount(accountId: number): GatewayResult<{ deleted: number }>;
-  discoverLanDevices(): GatewayResult<DiscoveredDeviceDto[]>;
+  ): Promise<GatewayResult<NasAccountDto>>;
+  deleteAccount(accountId: number): Promise<GatewayResult<{ deleted: number }>>;
+  discoverLanDevices(): Promise<GatewayResult<DiscoveredDeviceDto[]>>;
   listRemoteDirs(
     accountId: number,
     path: string,
     isTeam: boolean,
-  ): GatewayResult<RemoteDirEntryDto[]>;
-  createRemoteDir(accountId: number, path: string): GatewayResult<{ path: string }>;
-  listLocalDirs(path: string): GatewayResult<LocalDirItemDto[]>;
-  pickLocalFolder(initialPath: string): GatewayResult<{ path: string | null }>;
-  createTask(payload: CreateTaskPayload): GatewayResult<SyncTaskDto>;
-  updateTask(payload: UpdateTaskPayload): GatewayResult<SyncTaskDto>;
-  pauseTask(taskId: number): GatewayResult<SyncTaskDto>;
-  resumeTask(taskId: number): GatewayResult<SyncTaskDto>;
-  setOpenCloud(taskId: number, openCloud: boolean): GatewayResult<SyncTaskDto>;
-  deleteTask(taskId: number): GatewayResult<{ deleted: number }>;
-  runSyncNow(taskId: number): GatewayResult<SyncCycleReportDto>;
-  queryLogs(filter: LogQueryPayload): GatewayResult<SyncLogEntryDto[]>;
-  clearLogs(): GatewayResult<{ cleared: boolean }>;
-  exportLogs(): GatewayResult<{ path: string }>;
-  updateSettings(settings: AppSettingsDto): GatewayResult<AppSettingsDto>;
+  ): Promise<GatewayResult<RemoteDirEntryDto[]>>;
+  createRemoteDir(
+    accountId: number,
+    path: string,
+  ): Promise<GatewayResult<{ path: string }>>;
+  listLocalDirs(path: string): Promise<GatewayResult<LocalDirItemDto[]>>;
+  pickLocalFolder(
+    initialPath: string,
+  ): Promise<GatewayResult<{ path: string | null }>>;
+  createTask(payload: CreateTaskPayloadDto): Promise<GatewayResult<SyncTaskDto>>;
+  updateTask(payload: UpdateTaskPayloadDto): Promise<GatewayResult<SyncTaskDto>>;
+  pauseTask(taskId: number): Promise<GatewayResult<SyncTaskDto>>;
+  resumeTask(taskId: number): Promise<GatewayResult<SyncTaskDto>>;
+  setOpenCloud(
+    taskId: number,
+    openCloud: boolean,
+  ): Promise<GatewayResult<SyncTaskDto>>;
+  deleteTask(taskId: number): Promise<GatewayResult<{ deleted: number }>>;
+  runSyncNow(taskId: number): Promise<GatewayResult<SyncTriggerResultDto>>;
+  queryLogs(filter: LogQueryPayloadDto): Promise<GatewayResult<SyncLogEntryDto[]>>;
+  clearLogs(): Promise<GatewayResult<{ cleared: boolean }>>;
+  exportLogs(): Promise<GatewayResult<{ path: string }>>;
+  updateSettings(settings: AppSettingsDto): Promise<GatewayResult<AppSettingsDto>>;
+  dispose?(): void;
 }
 
-function parseEnvelope<T>(raw: string): GatewayResult<T> {
+async function wrapNative<T>(promise: Promise<T>): Promise<GatewayResult<T>> {
   try {
-    const parsed = JSON.parse(raw) as GatewayResult<T>;
-    return parsed;
+    const data = await promise;
+    return { ok: true, data };
   } catch (err) {
-    return { ok: false, error: `解析原生响应失败: ${String(err)}` };
+    const message =
+      err instanceof Error ? err.message : String(err ?? "未知原生错误");
+    return { ok: false, error: message };
   }
 }
 
@@ -258,45 +109,39 @@ export function createNativeSyncGateway(): SyncGateway {
   const ctrl = new SyncController();
 
   return {
-    getBootstrap: () => parseEnvelope<BootstrapDto>(ctrl.getBootstrapJson()),
+    getBootstrap: () => wrapNative(ctrl.getBootstrap()),
     probeServer: (address, preferHttps) =>
-      parseEnvelope<NasServerProbeDto>(ctrl.probeServerJson(address, preferHttps)),
+      wrapNative(ctrl.probeServer(address, preferHttps)),
     connectNas: (address, username, password, preferHttps) =>
-      parseEnvelope<NasAccountDto>(
-        ctrl.connectNasJson(address, username, password, preferHttps),
-      ),
+      wrapNative(ctrl.connectNas(address, username, password, preferHttps)),
     deleteAccount: (accountId) =>
-      parseEnvelope<{ deleted: number }>(ctrl.deleteAccountJson(accountId)),
-    discoverLanDevices: () =>
-      parseEnvelope<DiscoveredDeviceDto[]>(ctrl.discoverLanDevicesJson()),
+      wrapNative(ctrl.deleteAccount(accountId).then((deleted) => ({ deleted }))),
+    discoverLanDevices: () => wrapNative(ctrl.discoverLanDevices()),
     listRemoteDirs: (accountId, path, isTeam) =>
-      parseEnvelope<RemoteDirEntryDto[]>(
-        ctrl.listRemoteDirsJson(accountId, path, isTeam),
-      ),
+      wrapNative(ctrl.listRemoteDirs(accountId, path, isTeam)),
     createRemoteDir: (accountId, path) =>
-      parseEnvelope<{ path: string }>(ctrl.createRemoteDirJson(accountId, path)),
-    listLocalDirs: (path) =>
-      parseEnvelope<LocalDirItemDto[]>(ctrl.listLocalDirsJson(path)),
+      wrapNative(ctrl.createRemoteDir(accountId, path).then((p) => ({ path: p }))),
+    listLocalDirs: (path) => wrapNative(ctrl.listLocalDirs(path)),
     pickLocalFolder: (initialPath) =>
-      parseEnvelope<{ path: string | null }>(ctrl.pickLocalFolderJson(initialPath)),
-    createTask: (payload) =>
-      parseEnvelope<SyncTaskDto>(ctrl.createTaskJson(JSON.stringify(payload))),
-    updateTask: (payload) =>
-      parseEnvelope<SyncTaskDto>(ctrl.updateTaskJson(JSON.stringify(payload))),
-    pauseTask: (taskId) => parseEnvelope<SyncTaskDto>(ctrl.pauseTaskJson(taskId)),
-    resumeTask: (taskId) => parseEnvelope<SyncTaskDto>(ctrl.resumeTaskJson(taskId)),
+      wrapNative(
+        ctrl.pickLocalFolder(initialPath).then((path) => ({ path })),
+      ),
+    createTask: (payload) => wrapNative(ctrl.createTask(payload)),
+    updateTask: (payload) => wrapNative(ctrl.updateTask(payload)),
+    pauseTask: (taskId) => wrapNative(ctrl.pauseTask(taskId)),
+    resumeTask: (taskId) => wrapNative(ctrl.resumeTask(taskId)),
     setOpenCloud: (taskId, openCloud) =>
-      parseEnvelope<SyncTaskDto>(ctrl.setOpenCloudJson(taskId, openCloud)),
+      wrapNative(ctrl.setOpenCloud(taskId, openCloud)),
     deleteTask: (taskId) =>
-      parseEnvelope<{ deleted: number }>(ctrl.deleteTaskJson(taskId)),
-    runSyncNow: (taskId) =>
-      parseEnvelope<SyncCycleReportDto>(ctrl.runSyncNowJson(taskId)),
-    queryLogs: (filter) =>
-      parseEnvelope<SyncLogEntryDto[]>(ctrl.queryLogsJson(JSON.stringify(filter))),
-    clearLogs: () => parseEnvelope<{ cleared: boolean }>(ctrl.clearLogsJson()),
-    exportLogs: () => parseEnvelope<{ path: string }>(ctrl.exportLogsJson()),
-    updateSettings: (settings) =>
-      parseEnvelope<AppSettingsDto>(ctrl.updateSettingsJson(JSON.stringify(settings))),
+      wrapNative(ctrl.deleteTask(taskId).then((deleted) => ({ deleted }))),
+    runSyncNow: (taskId) => wrapNative(ctrl.runSyncNow(taskId)),
+    queryLogs: (filter) => wrapNative(ctrl.queryLogs(filter)),
+    clearLogs: () =>
+      wrapNative(ctrl.clearLogs().then((cleared) => ({ cleared }))),
+    exportLogs: () =>
+      wrapNative(ctrl.exportLogs().then((path) => ({ path }))),
+    updateSettings: (settings) => wrapNative(ctrl.updateSettings(settings)),
+    dispose: () => ctrl.dispose(),
   };
 }
 

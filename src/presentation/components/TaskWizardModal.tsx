@@ -156,25 +156,33 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
     return spec.getDesc();
   };
 
-  const loadRemoteDirs = (path: string, isTeam: boolean) => {
+  let remoteLoadSeq = 0;
+  const loadRemoteDirs = async (path: string, isTeam: boolean) => {
     const accId = nasAccId();
     if (!accId) return;
+    const seq = ++remoteLoadSeq;
     remoteLoading.set(true);
     remoteBrowsePath.set(path);
-    const list = store.listRemoteDirs(accId, path, isTeam);
-    remoteEntries.set(list);
-    remoteLoading.set(false);
+    try {
+      const list = await store.listRemoteDirs(accId, path, isTeam);
+      if (seq !== remoteLoadSeq) return;
+      remoteEntries.set(list);
+    } finally {
+      if (seq === remoteLoadSeq) {
+        remoteLoading.set(false);
+      }
+    }
   };
 
   const openNasPickerModal = () => {
     remoteTab.set("mine");
     pendingNasSelection.set(nasPath());
     nasPickerOpen.set(true);
-    loadRemoteDirs("", false);
+    void loadRemoteDirs("", false);
   };
 
-  const handlePickPcFolder = () => {
-    const picked = store.pickLocalFolder(pcPath());
+  const handlePickPcFolder = async () => {
+    const picked = await store.pickLocalFolder(pcPath());
     if (picked) {
       pcPath.set(picked);
     }
@@ -199,7 +207,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
     return remoteTab() === "team" ? "vol1/@team" : `vol1/${uid}`;
   };
 
-  const handleConfirmNewFolder = () => {
+  const handleConfirmNewFolder = async () => {
     const folder = newFolderName().trim();
     if (!folder) {
       store.showToast("error", t("wizard.errEmptyFolderName"));
@@ -207,11 +215,11 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
     }
     const baseDir = computeNewFolderTargetDir();
     const fullPath = `${baseDir.replace(/\/+$/, "")}/${folder}`;
-    const ok = store.createRemoteDir(nasAccId(), fullPath);
+    const ok = await store.createRemoteDir(nasAccId(), fullPath);
     if (ok) {
       newFolderModalOpen.set(false);
       newFolderName.set("");
-      loadRemoteDirs(remoteBrowsePath(), remoteTab() === "team");
+      void loadRemoteDirs(remoteBrowsePath(), remoteTab() === "team");
       pendingNasSelection.set(fullPath);
     }
   };
@@ -282,7 +290,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
     nasPath().trim().length > 0 &&
     nasAccId() > 0;
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!canCreateTask()) {
       store.showToast("error", t("wizard.errMissingPaths"));
       return;
@@ -303,7 +311,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
     const effectiveOpenMirror = mode() === "twoWay" ? false : openMirror();
 
     if (editing) {
-      store.updateTask({
+      await store.updateTask({
         taskId: editing.id,
         name: taskName().trim(),
         mode: mode(),
@@ -315,7 +323,7 @@ export function TaskWizardModal(props: TaskWizardModalProps) {
         selectivePaths: selectivePaths(),
       });
     } else {
-      store.createTask({
+      await store.createTask({
         nasAccId: nasAccId(),
         name: taskName().trim(),
         mode: mode(),

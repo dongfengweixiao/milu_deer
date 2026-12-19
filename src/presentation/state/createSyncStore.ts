@@ -1,4 +1,4 @@
-import { batch, signal, untracked, type Accessor } from "nsh";
+import { batch, computed, signal, untracked, type Accessor } from "nsh";
 import {
   applyLanguagePreference,
   normalizeLanguageSetting,
@@ -18,10 +18,10 @@ import type {
   NasServerProbeDto,
   NavTab,
   RemoteDirEntryDto,
-  SyncCycleReportDto,
   SyncGateway,
   SyncLogEntryDto,
   SyncTaskDto,
+  SyncTriggerResultDto,
   UpdateTaskPayload,
 } from "../../adapters/syncGateway";
 import {
@@ -51,6 +51,12 @@ export interface SyncStore {
   readonly appVersion: Accessor<string>;
   readonly updateCheckEnabled: Accessor<boolean>;
   readonly darkMode: Accessor<boolean>;
+  readonly hydrated: Accessor<boolean>;
+  readonly hydrating: Accessor<boolean>;
+  readonly probing: Accessor<boolean>;
+  readonly connecting: Accessor<boolean>;
+  readonly discovering: Accessor<boolean>;
+  readonly syncingTaskId: Accessor<number | null>;
   readonly busy: Accessor<boolean>;
   readonly toast: Accessor<ToastMessage | null>;
 
@@ -79,35 +85,43 @@ export interface SyncStore {
   closeTaskWizard(): void;
   showToast(kind: ToastMessage["kind"], text: string): void;
   clearToast(): void;
+  dispose(): void;
 
-  // Domain actions
-  refreshBootstrap(): void;
-  probeServer(address: string, preferHttps: boolean): NasServerProbeDto | null;
+  // Async domain actions
+  refreshBootstrap(): Promise<void>;
+  probeServer(
+    address: string,
+    preferHttps: boolean,
+  ): Promise<NasServerProbeDto | null>;
   connectNas(
     address: string,
     username: string,
     password: string,
     preferHttps: boolean,
-  ): boolean;
-  deleteAccount(accountId: number): void;
-  discoverLanDevices(): void;
-  listRemoteDirs(accountId: number, path: string, isTeam: boolean): RemoteDirEntryDto[];
-  createRemoteDir(accountId: number, path: string): boolean;
-  listLocalDirs(path: string): LocalDirItemDto[];
-  pickLocalFolder(initialPath?: string): string | null;
-  createTask(payload: CreateTaskPayload): boolean;
-  updateTask(payload: UpdateTaskPayload): boolean;
-  pauseTask(taskId: number): void;
-  resumeTask(taskId: number): void;
-  toggleOpenCloud(taskId: number, openCloud: boolean): void;
-  deleteTask(taskId: number): void;
-  runSyncNow(taskId: number): SyncCycleReportDto | null;
-  queryLogs(filter: LogQueryPayload): void;
-  clearLogs(): void;
-  exportLogs(): void;
-  updateSettings(next: AppSettingsDto): boolean;
-  setLanguage(language: LanguageSetting): void;
-  toggleDarkMode(): void;
+  ): Promise<boolean>;
+  deleteAccount(accountId: number): Promise<void>;
+  discoverLanDevices(): Promise<void>;
+  listRemoteDirs(
+    accountId: number,
+    path: string,
+    isTeam: boolean,
+  ): Promise<RemoteDirEntryDto[]>;
+  createRemoteDir(accountId: number, path: string): Promise<boolean>;
+  listLocalDirs(path: string): Promise<LocalDirItemDto[]>;
+  pickLocalFolder(initialPath?: string): Promise<string | null>;
+  createTask(payload: CreateTaskPayload): Promise<boolean>;
+  updateTask(payload: UpdateTaskPayload): Promise<boolean>;
+  pauseTask(taskId: number): Promise<void>;
+  resumeTask(taskId: number): Promise<void>;
+  toggleOpenCloud(taskId: number, openCloud: boolean): Promise<void>;
+  deleteTask(taskId: number): Promise<void>;
+  runSyncNow(taskId: number): Promise<SyncTriggerResultDto | null>;
+  queryLogs(filter: LogQueryPayload): Promise<void>;
+  clearLogs(): Promise<void>;
+  exportLogs(): Promise<void>;
+  updateSettings(next: AppSettingsDto): Promise<boolean>;
+  setLanguage(language: LanguageSetting): Promise<void>;
+  toggleDarkMode(): Promise<void>;
 }
 
 const DEFAULT_SETTINGS: AppSettingsDto = {
@@ -145,7 +159,20 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
   const appVersion = signal<string>("0.1.0");
   const updateCheckEnabled = signal<boolean>(true);
   const darkMode = signal<boolean>(true);
-  const busy = signal<boolean>(false);
+
+  const hydrated = signal<boolean>(false);
+  const hydrating = signal<boolean>(false);
+  const probing = signal<boolean>(false);
+  const connecting = signal<boolean>(false);
+  const discovering = signal<boolean>(false);
+  const syncingTaskId = signal<number | null>(null);
+  const busy = computed(
+    () =>
+      probing() ||
+      connecting() ||
+      discovering() ||
+      syncingTaskId() !== null,
+  );
   const toast = signal<ToastMessage | null>(null);
 
   const connectModalOpen = signal<boolean>(false);
@@ -157,19 +184,31 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
   const discoveredDevices = signal<DiscoveredDeviceDto[]>([]);
   const probeResult = signal<NasServerProbeDto | null>(null);
 
+  let disposed = false;
+  let sessionEpoch = 0;
+  let logQuerySeq = 0;
   let toastSeq = 0;
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
+
   const showToast = (kind: ToastMessage["kind"], text: string) => {
+    if (disposed) return;
     toastSeq += 1;
     const seq = toastSeq;
+    if (toastTimer !== null) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
     toast.set({ kind, text });
-    setTimeout(() => {
-      if (toastSeq === seq) {
+    toastTimer = setTimeout(() => {
+      if (!disposed && toastSeq === seq) {
         toast.set(null);
+        toastTimer = null;
       }
     }, 3800);
   };
 
   const applyBootstrapData = (d: BootstrapDto, includeMeta: boolean) => {
+    if (disposed) return;
     untracked(() => {
       batch(() => {
         const nextAccounts = reconcileById(accounts(), d.accounts, isSameAccount);
@@ -201,8 +240,9 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
           if (darkMode() !== d.settings.darkMode) {
             darkMode.set(d.settings.darkMode);
           }
-          if (!isSameEnvPrefill(envPrefill(), d.envPrefill)) {
-            envPrefill.set(d.envPrefill);
+          const incomingPrefill = d.envPrefill ?? null;
+          if (!isSameEnvPrefill(envPrefill(), incomingPrefill)) {
+            envPrefill.set(incomingPrefill);
           }
           const nextVersion = d.appVersion || "0.1.0";
           if (appVersion() !== nextVersion) {
@@ -217,32 +257,74 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
           if (curSel !== null && !d.accounts.some((a) => a.id === curSel)) {
             selectedAccountId.set(null);
           }
+          if (!hydrated()) {
+            hydrated.set(true);
+          }
         }
       });
     });
   };
 
-  const refreshBootstrap = () => {
-    const res = gateway.getBootstrap();
+  const refreshBootstrap = async () => {
+    const epoch = sessionEpoch;
+    hydrating.set(true);
+    try {
+      const res = await gateway.getBootstrap();
+      if (disposed || epoch !== sessionEpoch) return;
+      if (!res.ok || !res.data) {
+        if (res.error) showToast("error", res.error);
+        return;
+      }
+      applyBootstrapData(res.data, true);
+    } finally {
+      if (!disposed) {
+        hydrating.set(false);
+      }
+    }
+  };
+
+  const queryLogs = async (filter: LogQueryPayload) => {
+    const seq = ++logQuerySeq;
+    const epoch = sessionEpoch;
+    const res = await gateway.queryLogs(filter);
+    if (disposed || seq !== logQuerySeq || epoch !== sessionEpoch) return;
     if (!res.ok || !res.data) {
-      if (res.error) showToast("error", res.error);
+      showToast("error", res.error || t("toast.queryLogsFailed"));
       return;
     }
-    applyBootstrapData(res.data, true);
+    logs.set(res.data);
   };
 
-  // Hydrate immediately on store creation
-  refreshBootstrap();
+  // Hydrate asynchronously on store creation (non-blocking)
+  void refreshBootstrap();
 
-  // Keep task statuses, transfer counts, and logs live-updated as the Rust background
-  // sync worker automatically reconciles local and NAS changes.
-  const pollBootstrapSilently = () => {
-    if (busy()) return;
-    const res = gateway.getBootstrap();
-    if (!res.ok || !res.data) return;
-    applyBootstrapData(res.data, false);
+  // Temporary live-update timer (replaced by Rust push subscription in P1-2)
+  let pollInFlight = false;
+  const pollBootstrapSilently = async () => {
+    if (disposed || pollInFlight || busy()) return;
+    pollInFlight = true;
+    const epoch = sessionEpoch;
+    try {
+      const res = await gateway.getBootstrap();
+      if (disposed || epoch !== sessionEpoch || !res.ok || !res.data) return;
+      applyBootstrapData(res.data, false);
+    } finally {
+      pollInFlight = false;
+    }
   };
-  setInterval(pollBootstrapSilently, 2000);
+  const pollTimer = setInterval(() => {
+    void pollBootstrapSilently();
+  }, 2000);
+
+  const dispose = () => {
+    disposed = true;
+    clearInterval(pollTimer);
+    if (toastTimer !== null) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    gateway.dispose?.();
+  };
 
   return {
     activeTab,
@@ -256,6 +338,12 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     appVersion,
     updateCheckEnabled,
     darkMode,
+    hydrated,
+    hydrating,
+    probing,
+    connecting,
+    discovering,
+    syncingTaskId,
     busy,
     toast,
 
@@ -271,14 +359,12 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     setActiveTab: (tab) => {
       activeTab.set(tab);
       if (tab === "log") {
-        const res = gateway.queryLogs({ limit: 200 });
-        if (res.ok && res.data) logs.set(res.data);
+        void queryLogs({ limit: 200 });
       }
     },
     openLogsForTask: (taskId) => {
       activeTab.set("log");
-      const res = gateway.queryLogs({ taskId, limit: 200 });
-      if (res.ok && res.data) logs.set(res.data);
+      void queryLogs({ taskId, limit: 200 });
     },
     setSelectedAccountId: (id) => selectedAccountId.set(id),
     openConnectModal: () => {
@@ -320,98 +406,129 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       wizardSkipDeviceStep.set(false);
     },
     showToast,
-    clearToast: () => toast.set(null),
+    clearToast: () => {
+      if (toastTimer !== null) {
+        clearTimeout(toastTimer);
+        toastTimer = null;
+      }
+      toast.set(null);
+    },
+    dispose,
 
     refreshBootstrap,
 
-    probeServer: (address, preferHttps) => {
-      busy.set(true);
-      const res = gateway.probeServer(address, preferHttps);
-      busy.set(false);
-      if (!res.ok || !res.data) {
-        showToast("error", res.error || t("toast.probeFailed"));
-        return null;
+    probeServer: async (address, preferHttps) => {
+      probing.set(true);
+      try {
+        const res = await gateway.probeServer(address, preferHttps);
+        if (disposed) return null;
+        if (!res.ok || !res.data) {
+          showToast("error", res.error || t("toast.probeFailed"));
+          return null;
+        }
+        probeResult.set(res.data);
+        const endpoint = `${res.data.host}:${res.data.port}`;
+        const probeToast = !res.data.reachable
+          ? t("toast.probeUnreachable", { endpoint })
+          : res.data.syncAppInstalled
+            ? t("toast.probeReady", { endpoint })
+            : t("toast.probeMissingApp", { endpoint });
+        showToast(
+          res.data.reachable && res.data.syncAppInstalled ? "success" : "info",
+          probeToast,
+        );
+        return res.data;
+      } finally {
+        if (!disposed) probing.set(false);
       }
-      probeResult.set(res.data);
-      const endpoint = `${res.data.host}:${res.data.port}`;
-      const probeToast = !res.data.reachable
-        ? t("toast.probeUnreachable", { endpoint })
-        : res.data.syncAppInstalled
-          ? t("toast.probeReady", { endpoint })
-          : t("toast.probeMissingApp", { endpoint });
-      showToast(
-        res.data.reachable && res.data.syncAppInstalled ? "success" : "info",
-        probeToast,
-      );
-      return res.data;
     },
 
-    connectNas: (address, username, password, preferHttps) => {
+    connectNas: async (address, username, password, preferHttps) => {
       const isRelogin = reloginAccount() !== null;
-      busy.set(true);
-      const res = gateway.connectNas(address, username, password, preferHttps);
-      busy.set(false);
-      if (!res.ok || !res.data) {
-        showToast("error", res.error || t("toast.connectFailed"));
-        return false;
-      }
-      refreshBootstrap();
-      connectModalOpen.set(false);
-      reloginAccount.set(null);
-      if (isRelogin) {
+      connecting.set(true);
+      try {
+        const res = await gateway.connectNas(
+          address,
+          username,
+          password,
+          preferHttps,
+        );
+        if (disposed) return false;
+        if (!res.ok || !res.data) {
+          showToast("error", res.error || t("toast.connectFailed"));
+          return false;
+        }
+        sessionEpoch += 1;
+        await refreshBootstrap();
+        if (disposed) return false;
+        connectModalOpen.set(false);
+        reloginAccount.set(null);
+        if (isRelogin) {
+          showToast(
+            "success",
+            t("toast.reloginSuccess", {
+              nasName: res.data.nasName,
+              username: res.data.username,
+            }),
+          );
+          return true;
+        }
         showToast(
           "success",
-          t("toast.reloginSuccess", {
+          t("toast.loginSuccess", {
             nasName: res.data.nasName,
             username: res.data.username,
           }),
         );
+        // Entering task creation right after login skips Step 1 ("同步设备")
+        editingTask.set(null);
+        wizardSkipDeviceStep.set(true);
+        wizardInitialAccountId.set(res.data.id);
+        taskWizardOpen.set(true);
         return true;
+      } finally {
+        if (!disposed) connecting.set(false);
       }
-      showToast(
-        "success",
-        t("toast.loginSuccess", {
-          nasName: res.data.nasName,
-          username: res.data.username,
-        }),
-      );
-      // Entering task creation right after login skips Step 1 ("同步设备")
-      editingTask.set(null);
-      wizardSkipDeviceStep.set(true);
-      wizardInitialAccountId.set(res.data.id);
-      taskWizardOpen.set(true);
-      return true;
     },
 
-    deleteAccount: (accountId) => {
-      const res = gateway.deleteAccount(accountId);
+    deleteAccount: async (accountId) => {
+      const res = await gateway.deleteAccount(accountId);
+      if (disposed) return;
       if (!res.ok) {
         showToast("error", res.error || t("toast.deleteAccountFailed"));
         return;
       }
-      refreshBootstrap();
-      showToast("success", t("toast.deleteAccountSuccess"));
-    },
-
-    discoverLanDevices: () => {
-      busy.set(true);
-      const res = gateway.discoverLanDevices();
-      busy.set(false);
-      if (!res.ok || !res.data) {
-        showToast("error", res.error || t("toast.discoverFailed"));
-        return;
+      sessionEpoch += 1;
+      await refreshBootstrap();
+      if (!disposed) {
+        showToast("success", t("toast.deleteAccountSuccess"));
       }
-      discoveredDevices.set(res.data);
-      showToast(
-        "info",
-        res.data.length > 0
-          ? t("toast.discoverFoundCount", { count: String(res.data.length) })
-          : t("toast.discoverNone"),
-      );
     },
 
-    listRemoteDirs: (accountId, path, isTeam) => {
-      const res = gateway.listRemoteDirs(accountId, path, isTeam);
+    discoverLanDevices: async () => {
+      discovering.set(true);
+      try {
+        const res = await gateway.discoverLanDevices();
+        if (disposed) return;
+        if (!res.ok || !res.data) {
+          showToast("error", res.error || t("toast.discoverFailed"));
+          return;
+        }
+        discoveredDevices.set(res.data);
+        showToast(
+          "info",
+          res.data.length > 0
+            ? t("toast.discoverFoundCount", { count: String(res.data.length) })
+            : t("toast.discoverNone"),
+        );
+      } finally {
+        if (!disposed) discovering.set(false);
+      }
+    },
+
+    listRemoteDirs: async (accountId, path, isTeam) => {
+      const res = await gateway.listRemoteDirs(accountId, path, isTeam);
+      if (disposed) return [];
       if (!res.ok || !res.data) {
         showToast("error", res.error || t("toast.listRemoteFailed"));
         return [];
@@ -419,8 +536,9 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       return res.data;
     },
 
-    createRemoteDir: (accountId, path) => {
-      const res = gateway.createRemoteDir(accountId, path);
+    createRemoteDir: async (accountId, path) => {
+      const res = await gateway.createRemoteDir(accountId, path);
+      if (disposed) return false;
       if (!res.ok) {
         showToast("error", res.error || t("toast.createRemoteDirFailed"));
         return false;
@@ -429,8 +547,9 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       return true;
     },
 
-    listLocalDirs: (path) => {
-      const res = gateway.listLocalDirs(path);
+    listLocalDirs: async (path) => {
+      const res = await gateway.listLocalDirs(path);
+      if (disposed) return [];
       if (!res.ok || !res.data) {
         showToast("error", res.error || t("toast.listLocalFailed"));
         return [];
@@ -438,8 +557,9 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       return res.data;
     },
 
-    pickLocalFolder: (initialPath = "") => {
-      const res = gateway.pickLocalFolder(initialPath);
+    pickLocalFolder: async (initialPath = "") => {
+      const res = await gateway.pickLocalFolder(initialPath);
+      if (disposed) return null;
       if (!res.ok) {
         showToast("error", res.error || t("toast.pickLocalFailed"));
         return null;
@@ -447,113 +567,117 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       return res.data?.path ?? null;
     },
 
-    createTask: (payload) => {
-      const res = gateway.createTask(payload);
+    createTask: async (payload) => {
+      const res = await gateway.createTask(payload);
+      if (disposed) return false;
       if (!res.ok) {
         showToast("error", res.error || t("toast.createTaskFailed"));
         return false;
       }
-      refreshBootstrap();
+      await refreshBootstrap();
+      if (disposed) return false;
       taskWizardOpen.set(false);
       showToast("success", t("toast.createTaskSuccess", { name: payload.name }));
       return true;
     },
 
-    updateTask: (payload) => {
-      const res = gateway.updateTask(payload);
+    updateTask: async (payload) => {
+      const res = await gateway.updateTask(payload);
+      if (disposed) return false;
       if (!res.ok) {
         showToast("error", res.error || t("toast.updateTaskFailed"));
         return false;
       }
-      refreshBootstrap();
+      await refreshBootstrap();
+      if (disposed) return false;
       taskWizardOpen.set(false);
       editingTask.set(null);
       showToast("success", t("toast.updateTaskSuccess", { name: payload.name }));
       return true;
     },
 
-    pauseTask: (taskId) => {
-      const res = gateway.pauseTask(taskId);
+    pauseTask: async (taskId) => {
+      const res = await gateway.pauseTask(taskId);
+      if (disposed) return;
       if (!res.ok) {
         showToast("error", res.error || t("toast.pauseTaskFailed"));
         return;
       }
-      refreshBootstrap();
-      showToast("info", t("toast.pauseTaskSuccess"));
+      await refreshBootstrap();
+      if (!disposed) {
+        showToast("info", t("toast.pauseTaskSuccess"));
+      }
     },
 
-    resumeTask: (taskId) => {
-      const res = gateway.resumeTask(taskId);
+    resumeTask: async (taskId) => {
+      const res = await gateway.resumeTask(taskId);
+      if (disposed) return;
       if (!res.ok) {
         showToast("error", res.error || t("toast.resumeTaskFailed"));
         return;
       }
-      refreshBootstrap();
-      showToast("success", t("toast.resumeTaskSuccess"));
+      await refreshBootstrap();
+      if (!disposed) {
+        showToast("success", t("toast.resumeTaskSuccess"));
+      }
     },
 
-    toggleOpenCloud: (taskId, openCloud) => {
-      const res = gateway.setOpenCloud(taskId, openCloud);
+    toggleOpenCloud: async (taskId, openCloud) => {
+      const res = await gateway.setOpenCloud(taskId, openCloud);
+      if (disposed) return;
       if (!res.ok) {
         showToast("error", res.error || t("toast.toggleCloudFailed"));
         return;
       }
-      refreshBootstrap();
-      showToast(
-        "success",
-        openCloud ? t("toast.cloudEnabled") : t("toast.cloudDisabled"),
-      );
+      await refreshBootstrap();
+      if (!disposed) {
+        showToast(
+          "success",
+          openCloud ? t("toast.cloudEnabled") : t("toast.cloudDisabled"),
+        );
+      }
     },
 
-    deleteTask: (taskId) => {
-      const res = gateway.deleteTask(taskId);
+    deleteTask: async (taskId) => {
+      const res = await gateway.deleteTask(taskId);
+      if (disposed) return;
       if (!res.ok) {
         showToast("error", res.error || t("toast.deleteTaskFailed"));
         return;
       }
-      refreshBootstrap();
-      showToast("success", t("toast.deleteTaskSuccess"));
-    },
-
-    runSyncNow: (taskId) => {
-      busy.set(true);
-      const res = gateway.runSyncNow(taskId);
-      busy.set(false);
-      if (!res.ok || !res.data) {
-        refreshBootstrap();
-        showToast("error", res.error || t("toast.syncFailed"));
-        return null;
+      await refreshBootstrap();
+      if (!disposed) {
+        showToast("success", t("toast.deleteTaskSuccess"));
       }
-      refreshBootstrap();
-      const report = res.data;
-      const hasActivity =
-        report.uploadedCount > 0 ||
-        report.downloadedCount > 0 ||
-        report.errorCount > 0;
-      showToast(
-        "success",
-        hasActivity
-          ? t("toast.syncSummary", {
-              uploaded: String(report.uploadedCount),
-              downloaded: String(report.downloadedCount),
-              errors: String(report.errorCount),
-            })
-          : t("toast.syncSummaryNoChanges"),
-      );
-      return res.data;
     },
 
-    queryLogs: (filter) => {
-      const res = gateway.queryLogs(filter);
-      if (!res.ok || !res.data) {
-        showToast("error", res.error || t("toast.queryLogsFailed"));
-        return;
+    runSyncNow: async (taskId) => {
+      syncingTaskId.set(taskId);
+      try {
+        const res = await gateway.runSyncNow(taskId);
+        if (disposed) return null;
+        if (!res.ok || !res.data) {
+          await refreshBootstrap();
+          if (!disposed) {
+            showToast("error", res.error || t("toast.syncFailed"));
+          }
+          return null;
+        }
+        await refreshBootstrap();
+        if (!disposed) {
+          showToast("info", t("toast.syncTriggered"));
+        }
+        return res.data;
+      } finally {
+        if (!disposed) syncingTaskId.set(null);
       }
-      logs.set(res.data);
     },
 
-    clearLogs: () => {
-      const res = gateway.clearLogs();
+    queryLogs,
+
+    clearLogs: async () => {
+      const res = await gateway.clearLogs();
+      if (disposed) return;
       if (!res.ok) {
         showToast("error", res.error || t("toast.clearLogsFailed"));
         return;
@@ -562,8 +686,9 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       showToast("success", t("toast.clearLogsSuccess"));
     },
 
-    exportLogs: () => {
-      const res = gateway.exportLogs();
+    exportLogs: async () => {
+      const res = await gateway.exportLogs();
+      if (disposed) return;
       if (!res.ok || !res.data) {
         showToast("error", res.error || t("toast.exportLogsFailed"));
         return;
@@ -574,12 +699,13 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       );
     },
 
-    updateSettings: (next) => {
+    updateSettings: async (next) => {
       const normalized = {
         ...next,
         language: normalizeLanguageSetting(next.language),
       };
-      const res = gateway.updateSettings(normalized);
+      const res = await gateway.updateSettings(normalized);
+      if (disposed) return false;
       if (!res.ok || !res.data) {
         showToast("error", res.error || t("toast.saveSettingsFailed"));
         return false;
@@ -591,12 +717,13 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       return true;
     },
 
-    setLanguage: (language) => {
+    setLanguage: async (language) => {
       const normalized = normalizeLanguageSetting(language);
       const cur = settings();
       const next = { ...cur, language: normalized };
       applyLanguagePreference(normalized);
-      const res = gateway.updateSettings(next);
+      const res = await gateway.updateSettings(next);
+      if (disposed) return;
       if (res.ok && res.data) {
         settings.set(res.data);
         applyLanguagePreference(res.data.language);
@@ -605,10 +732,11 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
       }
     },
 
-    toggleDarkMode: () => {
+    toggleDarkMode: async () => {
       const cur = settings();
       const next = { ...cur, darkMode: !cur.darkMode };
-      const res = gateway.updateSettings(next);
+      const res = await gateway.updateSettings(next);
+      if (disposed) return;
       if (res.ok && res.data) {
         settings.set(res.data);
         darkMode.set(res.data.darkMode);
