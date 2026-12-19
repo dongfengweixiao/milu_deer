@@ -100,15 +100,32 @@ impl Drop for SqliteSyncRepository {
     }
 }
 
+/// Optional environment variable forcing an in-memory master key store instead of OS keyring.
+pub const ENV_IN_MEMORY_KEYSTORE: &str = "MILU_DEER_IN_MEMORY_KEYSTORE";
+
+fn env_flag_enabled(name: &str) -> bool {
+    std::env::var(name)
+        .map(|v| {
+            let trimmed = v.trim();
+            trimmed == "1" || trimmed.eq_ignore_ascii_case("true")
+        })
+        .unwrap_or(false)
+}
+
 impl SqliteSyncRepository {
     /// Opens the default OS-standard storage layout (`AppPaths::resolve_default`),
-    /// using the OS keyring for the envelope master key, and automatically migrates
-    /// any legacy `milu_deer_state.json` on first run.
+    /// using the OS keyring for the envelope master key (unless `MILU_DEER_IN_MEMORY_KEYSTORE=1`
+    /// is set for isolated testing), and automatically migrates any legacy `milu_deer_state.json`.
     pub fn open_default() -> Result<Self, DomainError> {
         let paths = AppPaths::resolve_default();
-        let key_store: Arc<dyn MasterKeyStore> = Arc::new(KeyringMasterKeyStore::new(Some(
-            paths.fallback_master_key.clone(),
-        )));
+        let key_store: Arc<dyn MasterKeyStore> = if env_flag_enabled(ENV_IN_MEMORY_KEYSTORE) {
+            tracing::info!("Using InMemoryMasterKeyStore due to MILU_DEER_IN_MEMORY_KEYSTORE");
+            Arc::new(InMemoryMasterKeyStore::new())
+        } else {
+            Arc::new(KeyringMasterKeyStore::new(Some(
+                paths.fallback_master_key.clone(),
+            )))
+        };
         Self::open_with_paths(&paths, key_store)
     }
 

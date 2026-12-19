@@ -17,8 +17,11 @@ use milu_deer_domain::errors::DomainError;
 use milu_deer_domain::ports::{
     CloudActionHandler, FileStatusPublisher, LocalFileSystem, SyncRepository,
 };
+use milu_deer_infrastructure::crypto::{
+    InMemoryMasterKeyStore, KeyringMasterKeyStore, MasterKeyStore,
+};
 use milu_deer_infrastructure::fs::{AppPaths, StdLocalFileSystem, load_env_prefill};
-use milu_deer_infrastructure::logging::init_default_logging;
+use milu_deer_infrastructure::logging::init_logging_in_dir;
 use milu_deer_infrastructure::network::FnosNasGateway;
 use milu_deer_infrastructure::repositories::SqliteSyncRepository;
 use milu_deer_infrastructure::shell::DolphinStatusServer;
@@ -511,15 +514,53 @@ impl SyncController {
     }
 }
 
-#[class]
+/// Runtime options controlling background daemons and credential storage for [`SyncController`].
+#[derive(Debug, Clone)]
+pub(crate) struct SyncControllerOptions {
+    pub disable_auto_sync: bool,
+    pub disable_status_server: bool,
+    pub disable_fuse: bool,
+    pub use_in_memory_keystore: bool,
+}
+
+impl SyncControllerOptions {
+    fn from_env() -> Self {
+        let env_true = |name: &str| {
+            std::env::var(name)
+                .map(|v| {
+                    let trimmed = v.trim();
+                    trimmed == "1" || trimmed.eq_ignore_ascii_case("true")
+                })
+                .unwrap_or(false)
+        };
+        let disable_auto_sync = cfg!(test) || env_true("MILU_DEER_DISABLE_AUTO_SYNC");
+        let disable_status_server =
+            disable_auto_sync || env_true("MILU_DEER_DISABLE_STATUS_SERVER");
+        let disable_fuse = disable_auto_sync || env_true("MILU_DEER_DISABLE_FUSE");
+        let use_in_memory_keystore = cfg!(test) || env_true("MILU_DEER_IN_MEMORY_KEYSTORE");
+        Self {
+            disable_auto_sync,
+            disable_status_server,
+            disable_fuse,
+            use_in_memory_keystore,
+        }
+    }
+}
+
 impl SyncController {
-    /// Creates a new sync controller backed by persistent local storage, live fnOS gateway,
-    /// and a background automatic synchronization worker.
-    pub fn new() -> Self {
-        init_default_logging();
+    /// Creates a controller explicitly bound to `paths` and `options` (for isolated tests).
+    pub(crate) fn new_with_paths(paths: AppPaths, options: SyncControllerOptions) -> Self {
+        init_logging_in_dir(&paths.logs_dir);
 
         let gateway = Arc::new(FnosNasGateway::new());
-        let repo = Arc::new(match SqliteSyncRepository::open_default() {
+        let key_store: Arc<dyn MasterKeyStore> = if options.use_in_memory_keystore {
+            Arc::new(InMemoryMasterKeyStore::new())
+        } else {
+            Arc::new(KeyringMasterKeyStore::new(Some(
+                paths.fallback_master_key.clone(),
+            )))
+        };
+        let repo = Arc::new(match SqliteSyncRepository::open_with_paths(&paths, key_store) {
             Ok(r) => r,
             Err(err) => {
                 tracing::error!(
@@ -535,16 +576,7 @@ impl SyncController {
         let worker_stop = Arc::new(AtomicBool::new(false));
         let worker_wakeup = Arc::new((Mutex::new(0u64), Condvar::new()));
 
-        let disable_auto = cfg!(test)
-            || std::env::var("MILU_DEER_DISABLE_AUTO_SYNC")
-                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-                .unwrap_or(false);
-        let disable_status_server = disable_auto
-            || std::env::var("MILU_DEER_DISABLE_STATUS_SERVER")
-                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-                .unwrap_or(false);
-
-        let status_server = Arc::new(if disable_status_server {
+        let status_server = Arc::new(if options.disable_status_server {
             DolphinStatusServer::disabled()
         } else {
             DolphinStatusServer::start_default()
@@ -559,13 +591,9 @@ impl SyncController {
             worker_wakeup: Arc::clone(&worker_wakeup),
             vfs_manager: Mutex::new(Weak::new()),
         });
-        let enable_kernel_fuse = cfg!(target_os = "linux")
-            && !disable_auto
-            && !std::env::var("MILU_DEER_DISABLE_FUSE")
-                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-                .unwrap_or(false);
+        let enable_kernel_fuse = cfg!(target_os = "linux") && !options.disable_fuse;
         let vfs_manager = Arc::new(LinuxFuseVfsManager::new(
-            AppPaths::resolve_default().cloud_cache_dir,
+            paths.cloud_cache_dir,
             Arc::clone(&cloud_bridge) as Arc<dyn CloudHydrator>,
             enable_kernel_fuse,
         ));
@@ -577,7 +605,7 @@ impl SyncController {
             vfs_manager.sync_all_tasks(&tasks);
         }
 
-        if !disable_auto {
+        if !options.disable_auto_sync {
             Self::spawn_background_worker(
                 Arc::clone(&gateway),
                 Arc::clone(&repo),
@@ -600,6 +628,15 @@ impl SyncController {
             worker_stop,
             worker_wakeup,
         }
+    }
+}
+
+#[class]
+impl SyncController {
+    /// Creates a new sync controller backed by persistent local storage, live fnOS gateway,
+    /// and a background automatic synchronization worker.
+    pub fn new() -> Self {
+        Self::new_with_paths(AppPaths::resolve_default(), SyncControllerOptions::from_env())
     }
 
     /// Loads saved accounts, tasks, recent logs, settings, summary, and optional `.env` prefill.
@@ -1037,5 +1074,43 @@ impl SyncController {
             Ok(saved) => ok_json(settings_to_json(&saved)),
             Err(e) => err_json(e),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SyncController, SyncControllerOptions};
+    use milu_deer_infrastructure::fs::AppPaths;
+    use serde_json::Value;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn new_with_paths_isolates_storage_and_in_memory_keystore() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!("milu_deer_ctrl_isolated_{stamp}"));
+        let paths = AppPaths::from_root(&root);
+        let ctrl = SyncController::new_with_paths(
+            paths.clone(),
+            SyncControllerOptions {
+                disable_auto_sync: true,
+                disable_status_server: true,
+                disable_fuse: true,
+                use_in_memory_keystore: true,
+            },
+        );
+
+        let raw = ctrl.get_bootstrap_json();
+        let parsed: Value = serde_json::from_str(&raw).expect("valid bootstrap json");
+        assert_eq!(parsed["ok"], true);
+        assert_eq!(parsed["data"]["accounts"].as_array().map(Vec::len), Some(0));
+        assert_eq!(parsed["data"]["tasks"].as_array().map(Vec::len), Some(0));
+        assert!(paths.sqlite_db.is_file());
+
+        drop(ctrl);
+        let _ = fs::remove_dir_all(&root);
     }
 }

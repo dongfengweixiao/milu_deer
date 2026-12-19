@@ -21,6 +21,9 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   MILU_DEER_DISABLE_AUTO_SYNC: "1"
+  MILU_DEER_DISABLE_STATUS_SERVER: "1"
+  MILU_DEER_IN_MEMORY_KEYSTORE: "1"
+  MILU_DEER_STORAGE_ROOT: ${{ runner.temp }}/milu-deer-ci-storage
 
 jobs:
   rust-workspace:
