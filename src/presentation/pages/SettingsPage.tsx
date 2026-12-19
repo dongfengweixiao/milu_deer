@@ -1,17 +1,5 @@
-import {
-  computed,
-  Image,
-  linkedSignal,
-  Overlay,
-  Scroll,
-  signal,
-  Text,
-  View,
-  type Accessor,
-  type ViewRef,
-} from "nsh";
-import { Input, Switch } from "nsh/base";
-import { ASSETS } from "../assets";
+import { computed, linkedSignal, Scroll, signal, Text, View } from "nsh";
+import { Input } from "nsh/base";
 import {
   normalizeLanguageSetting,
   t,
@@ -19,27 +7,32 @@ import {
 } from "../i18n";
 import type { SyncStore } from "../state/createSyncStore";
 import { getPalette } from "../theme";
+import { DevicesCard } from "./settings/DevicesCard";
+import { SettingSwitchRow } from "./settings/SettingSwitchRow";
+import {
+  SettingsCheckboxIndicator,
+  SettingsDropdownTrigger,
+  type DropdownOption,
+} from "./settings/SettingsDropdownRow";
+import { VersionCard } from "./settings/VersionCard";
 
 export interface SettingsPageProps {
   store: SyncStore;
 }
 
-const LANGUAGE_OPTIONS: readonly {
-  getLabel: () => string;
-  value: LanguageSetting;
-}[] = [
+const LANGUAGE_OPTIONS: readonly DropdownOption<LanguageSetting>[] = [
   { getLabel: () => t("settings.languageSystem"), value: "system" },
   { getLabel: () => t("settings.languageZhCN"), value: "zh-CN" },
   { getLabel: () => t("settings.languageEn"), value: "en" },
 ];
 
-const LOG_COUNT_OPTIONS: readonly { getLabel: () => string; value: number }[] = [
+const LOG_COUNT_OPTIONS: readonly DropdownOption<number>[] = [
   { getLabel: () => t("settings.logCount1M"), value: 1_000_000 },
   { getLabel: () => t("settings.logCount3M"), value: 3_000_000 },
   { getLabel: () => t("settings.logCount5M"), value: 5_000_000 },
 ];
 
-const LOG_DAY_OPTIONS: readonly { getLabel: () => string; value: number }[] = [
+const LOG_DAY_OPTIONS: readonly DropdownOption<number>[] = [
   { getLabel: () => t("settings.logDay30"), value: 30 },
   { getLabel: () => t("settings.logDay90"), value: 90 },
   { getLabel: () => t("settings.logDay180"), value: 180 },
@@ -66,77 +59,6 @@ function formatLogDayLabel(days: number): string {
   const matched = LOG_DAY_OPTIONS.find((o) => o.value === days);
   if (matched) return matched.getLabel();
   return t("settings.logDayUnit", { days: String(days) });
-}
-
-interface SettingSwitchRowProps {
-  testID: string;
-  label: Accessor<string>;
-  desc: Accessor<string>;
-  value: Accessor<boolean>;
-  darkMode: Accessor<boolean>;
-  showDivider: boolean;
-  onChange: (checked: boolean) => void;
-}
-
-function SettingSwitchRow(props: SettingSwitchRowProps) {
-  const p = () => getPalette(props.darkMode());
-
-  return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        paddingVertical: 6,
-        borderBottomWidth: props.showDivider ? 1 : 0,
-        borderBottomColor: p().border,
-      }}
-    >
-      <View style={{ gap: 2 }}>
-        <Text
-          style={{
-            fontSize: 13,
-            fontWeight: "600",
-            color: p().textPrimary,
-          }}
-        >
-          {props.label()}
-        </Text>
-        <Text style={{ fontSize: 11, color: p().textMuted }}>
-          {props.desc()}
-        </Text>
-      </View>
-      <Switch
-        testID={props.testID}
-        checked={props.value()}
-        accessibilityLabel={props.label()}
-        hitSlop={6}
-        onChange={(e) => props.onChange(e.checked)}
-        style={{ cursor: "pointer" }}
-        trackStyle={{
-          width: 40,
-          height: 22,
-          borderRadius: 11,
-          padding: 2,
-          flexDirection: "row",
-          alignItems: "center",
-          backgroundColor: props.value() ? p().primary : p().borderStrong,
-          transitionProperty: "background-color",
-          transitionDuration: 150,
-        }}
-        thumbStyle={{
-          width: 18,
-          height: 18,
-          borderRadius: 9,
-          backgroundColor: "#FFFFFF",
-          boxShadow: [{ x: 0, y: 1, blur: 2, color: "rgba(0, 0, 0, 0.22)" }],
-          transform: [{ translateX: props.value() ? 18 : 0 }],
-          transitionProperty: "transform",
-          transitionDuration: 150,
-        }}
-      />
-    </View>
-  );
 }
 
 export function SettingsPage(props: SettingsPageProps) {
@@ -177,9 +99,6 @@ export function SettingsPage(props: SettingsPageProps) {
     persistedLogSaveDay() > 0 ? persistedLogSaveDay() : 360,
   );
   const openDropdown = signal<"language" | "count" | "day" | null>(null);
-  const languageSelectRef = signal<ViewRef | null>(null);
-  const countSelectRef = signal<ViewRef | null>(null);
-  const daySelectRef = signal<ViewRef | null>(null);
 
   const saveAll = async () => {
     openDropdown.set(null);
@@ -203,27 +122,6 @@ export function SettingsPage(props: SettingsPageProps) {
       globalDownloadSpeedLimit: downLimit,
     });
   };
-
-  const renderCheckbox = (checked: boolean) => (
-    <View
-      style={{
-        width: 16,
-        height: 16,
-        borderRadius: 4,
-        borderWidth: 1.5,
-        borderColor: checked ? p().primary : p().borderStrong,
-        backgroundColor: checked ? p().primary : p().surface,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      {checked ? (
-        <Text style={{ fontSize: 10, fontWeight: "700", color: "#FFFFFF" }}>
-          ✓
-        </Text>
-      ) : null}
-    </View>
-  );
 
   return (
     <View testID="settings-page" style={{ flex: 1, padding: 20, gap: 14 }}>
@@ -323,149 +221,59 @@ export function SettingsPage(props: SettingsPageProps) {
             />
 
             {/* Display Language Selector */}
-            <View>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  paddingVertical: 6,
-                }}
-              >
-                <View style={{ gap: 2 }}>
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      fontWeight: "600",
-                      color: p().textPrimary,
-                    }}
-                  >
-                    {t("settings.language")}
-                  </Text>
-                  <Text style={{ fontSize: 11, color: p().textMuted }}>
-                    {t("settings.languageDesc")}
-                  </Text>
-                </View>
-
-                <View
-                  ref={(node) => {
-                    languageSelectRef.set(node);
-                  }}
-                  testID="settings-language-select"
-                  onPress={() => {
-                    openDropdown.set(
-                      openDropdown() === "language" ? null : "language",
-                    );
-                  }}
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingVertical: 6,
+              }}
+            >
+              <View style={{ gap: 2 }}>
+                <Text
                   style={{
-                    width: 168,
-                    height: 32,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor:
-                      openDropdown() === "language"
-                        ? p().primary
-                        : p().borderStrong,
-                    backgroundColor: p().surface,
-                    paddingHorizontal: 10,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
+                    fontSize: 13,
+                    fontWeight: "600",
+                    color: p().textPrimary,
                   }}
                 >
-                  <Text style={{ fontSize: 13, color: p().textPrimary }}>
-                    {formatLanguageLabel(store.settings().language)}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: p().textMuted }}>
-                    {openDropdown() === "language" ? "▴" : "▾"}
-                  </Text>
-                </View>
+                  {t("settings.language")}
+                </Text>
+                <Text style={{ fontSize: 11, color: p().textMuted }}>
+                  {t("settings.languageDesc")}
+                </Text>
               </View>
 
-              <If when={openDropdown() === "language"}>
-                <Overlay
-                  anchor={languageSelectRef()}
-                  placement="bottom"
-                  align="end"
-                  offset={4}
-                  margin={8}
-                  onPressOutside={() => {
-                    if (openDropdown() === "language") {
-                      openDropdown.set(null);
-                    }
-                  }}
-                  onCancel={() => {
-                    if (openDropdown() === "language") {
-                      openDropdown.set(null);
-                    }
-                  }}
-                >
-                  <View
-                    testID="settings-language-menu"
-                    style={{
-                      width: 168,
-                      borderRadius: 6,
-                      borderWidth: 1,
-                      borderColor: p().borderStrong,
-                      backgroundColor: p().surface,
-                      paddingVertical: 4,
-                      boxShadow: [
-                        { x: 0, y: 8, blur: 20, color: "rgba(0, 0, 0, 0.24)" },
-                      ],
-                    }}
-                  >
-                    {LANGUAGE_OPTIONS.map((opt) => {
-                      const selected =
-                        normalizeLanguageSetting(store.settings().language) ===
-                        opt.value;
-                      return (
-                        <View
-                          testID={`settings-language-opt-${opt.value}`}
-                          onPress={() => {
-                            store.setLanguage(opt.value);
-                            openDropdown.set(null);
-                          }}
-                          style={{
-                            paddingHorizontal: 12,
-                            paddingVertical: 7,
-                            backgroundColor: selected
-                              ? p().primarySoft
-                              : "transparent",
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 13,
-                              fontWeight: selected ? "600" : "400",
-                              color: selected ? p().primary : p().textPrimary,
-                            }}
-                          >
-                            {opt.getLabel()}
-                          </Text>
-                          {selected ? (
-                            <Text
-                              style={{
-                                fontSize: 12,
-                                fontWeight: "700",
-                                color: p().primary,
-                              }}
-                            >
-                              ✓
-                            </Text>
-                          ) : null}
-                        </View>
-                      );
-                    })}
-                  </View>
-                </Overlay>
-              </If>
+              <SettingsDropdownTrigger<LanguageSetting>
+                selectTestID="settings-language-select"
+                menuTestID="settings-language-menu"
+                optionTestIDPrefix="settings-language-opt-"
+                width={168}
+                height={32}
+                align="end"
+                darkMode={store.darkMode}
+                open={() => openDropdown() === "language"}
+                displayText={() =>
+                  formatLanguageLabel(store.settings().language)
+                }
+                selectedValue={() =>
+                  normalizeLanguageSetting(store.settings().language)
+                }
+                options={LANGUAGE_OPTIONS}
+                onToggle={() =>
+                  openDropdown.set(
+                    openDropdown() === "language" ? null : "language",
+                  )
+                }
+                onClose={() => {
+                  if (openDropdown() === "language") openDropdown.set(null);
+                }}
+                onSelect={(val) => store.setLanguage(val)}
+              />
             </View>
           </View>
 
-          {/* Sync Log Cleanup Rules (matches original stacked checkbox + 200px Select rows) */}
+          {/* Sync Log Cleanup Rules */}
           <View
             testID="settings-log-rules-card"
             style={{
@@ -487,326 +295,114 @@ export function SettingsPage(props: SettingsPageProps) {
               {t("settings.logRulesTitle")}
             </Text>
 
-            {/* Row 1: 日志保存数量 */}
-            <View>
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+            >
               <View
+                testID="settings-log-count-checkbox"
+                onPress={() => {
+                  const next = !logCountLimited();
+                  logCountLimited.set(next);
+                  if (!next && openDropdown() === "count") {
+                    openDropdown.set(null);
+                  }
+                }}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  gap: 10,
+                  gap: 8,
+                  width: 152,
                 }}
               >
-                <View
-                  testID="settings-log-count-checkbox"
-                  onPress={() => {
-                    const next = !logCountLimited();
-                    logCountLimited.set(next);
-                    if (!next && openDropdown() === "count") {
-                      openDropdown.set(null);
-                    }
-                  }}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    width: 152,
-                  }}
-                >
-                  {renderCheckbox(logCountLimited())}
-                  <Text style={{ fontSize: 14, color: p().textPrimary }}>
-                    {t("settings.logCountLabel")}
-                  </Text>
-                </View>
-
-                <View
-                  ref={(node) => {
-                    countSelectRef.set(node);
-                  }}
-                  testID="settings-log-count-select"
-                  onPress={() => {
-                    if (!logCountLimited()) return;
-                    openDropdown.set(openDropdown() === "count" ? null : "count");
-                  }}
-                  style={{
-                    width: 210,
-                    height: 34,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: logCountLimited()
-                      ? openDropdown() === "count"
-                        ? p().primary
-                        : p().borderStrong
-                      : p().border,
-                    backgroundColor: logCountLimited()
-                      ? p().surface
-                      : p().surfaceAlt,
-                    paddingHorizontal: 10,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      color: logCountLimited()
-                        ? p().textPrimary
-                        : p().textMuted,
-                    }}
-                  >
-                    {logCountLimited()
-                      ? formatLogCountLabel(logSaveSize())
-                      : t("common.unlimited")}
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      color: p().textMuted,
-                    }}
-                  >
-                    {openDropdown() === "count" ? "▴" : "▾"}
-                  </Text>
-                </View>
+                <SettingsCheckboxIndicator
+                  checked={logCountLimited}
+                  darkMode={store.darkMode}
+                />
+                <Text style={{ fontSize: 14, color: p().textPrimary }}>
+                  {t("settings.logCountLabel")}
+                </Text>
               </View>
 
-              <If when={openDropdown() === "count" && logCountLimited()}>
-                <Overlay
-                  anchor={countSelectRef()}
-                  placement="bottom"
-                  align="start"
-                  offset={4}
-                  margin={8}
-                  onPressOutside={() => {
-                    if (openDropdown() === "count") {
-                      openDropdown.set(null);
-                    }
-                  }}
-                  onCancel={() => {
-                    if (openDropdown() === "count") {
-                      openDropdown.set(null);
-                    }
-                  }}
-                >
-                  <View
-                    testID="settings-log-count-menu"
-                    style={{
-                      width: 210,
-                      borderRadius: 6,
-                      borderWidth: 1,
-                      borderColor: p().borderStrong,
-                      backgroundColor: p().surface,
-                      paddingVertical: 4,
-                      boxShadow: [
-                        { x: 0, y: 8, blur: 20, color: "rgba(0, 0, 0, 0.24)" },
-                      ],
-                    }}
-                  >
-                    {LOG_COUNT_OPTIONS.map((opt) => {
-                      const selected = logSaveSize() === opt.value;
-                      return (
-                        <View
-                          testID={`settings-log-count-opt-${opt.value}`}
-                          onPress={() => {
-                            logSaveSize.set(opt.value);
-                            openDropdown.set(null);
-                          }}
-                          style={{
-                            paddingHorizontal: 12,
-                            paddingVertical: 7,
-                            backgroundColor: selected
-                              ? p().primarySoft
-                              : "transparent",
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 13,
-                              fontWeight: selected ? "600" : "400",
-                              color: selected ? p().primary : p().textPrimary,
-                            }}
-                          >
-                            {opt.getLabel()}
-                          </Text>
-                          {selected ? (
-                            <Text
-                              style={{
-                                fontSize: 12,
-                                fontWeight: "700",
-                                color: p().primary,
-                              }}
-                            >
-                              ✓
-                            </Text>
-                          ) : null}
-                        </View>
-                      );
-                    })}
-                  </View>
-                </Overlay>
-              </If>
+              <SettingsDropdownTrigger<number>
+                selectTestID="settings-log-count-select"
+                menuTestID="settings-log-count-menu"
+                optionTestIDPrefix="settings-log-count-opt-"
+                width={210}
+                height={34}
+                align="start"
+                darkMode={store.darkMode}
+                enabled={logCountLimited}
+                open={() => openDropdown() === "count"}
+                displayText={() =>
+                  logCountLimited()
+                    ? formatLogCountLabel(logSaveSize())
+                    : t("common.unlimited")
+                }
+                selectedValue={logSaveSize}
+                options={LOG_COUNT_OPTIONS}
+                onToggle={() =>
+                  openDropdown.set(openDropdown() === "count" ? null : "count")
+                }
+                onClose={() => {
+                  if (openDropdown() === "count") openDropdown.set(null);
+                }}
+                onSelect={(val) => logSaveSize.set(val)}
+              />
             </View>
 
-            {/* Row 2: 日志保存时间 */}
-            <View>
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+            >
               <View
+                testID="settings-log-day-checkbox"
+                onPress={() => {
+                  const next = !logDayLimited();
+                  logDayLimited.set(next);
+                  if (!next && openDropdown() === "day") {
+                    openDropdown.set(null);
+                  }
+                }}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  gap: 10,
+                  gap: 8,
+                  width: 152,
                 }}
               >
-                <View
-                  testID="settings-log-day-checkbox"
-                  onPress={() => {
-                    const next = !logDayLimited();
-                    logDayLimited.set(next);
-                    if (!next && openDropdown() === "day") {
-                      openDropdown.set(null);
-                    }
-                  }}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    width: 152,
-                  }}
-                >
-                  {renderCheckbox(logDayLimited())}
-                  <Text style={{ fontSize: 14, color: p().textPrimary }}>
-                    {t("settings.logDayLabel")}
-                  </Text>
-                </View>
-
-                <View
-                  ref={(node) => {
-                    daySelectRef.set(node);
-                  }}
-                  testID="settings-log-day-select"
-                  onPress={() => {
-                    if (!logDayLimited()) return;
-                    openDropdown.set(openDropdown() === "day" ? null : "day");
-                  }}
-                  style={{
-                    width: 210,
-                    height: 34,
-                    borderRadius: 6,
-                    borderWidth: 1,
-                    borderColor: logDayLimited()
-                      ? openDropdown() === "day"
-                        ? p().primary
-                        : p().borderStrong
-                      : p().border,
-                    backgroundColor: logDayLimited()
-                      ? p().surface
-                      : p().surfaceAlt,
-                    paddingHorizontal: 10,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 13,
-                      color: logDayLimited() ? p().textPrimary : p().textMuted,
-                    }}
-                  >
-                    {logDayLimited()
-                      ? formatLogDayLabel(logSaveDay())
-                      : t("common.unlimited")}
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      color: p().textMuted,
-                    }}
-                  >
-                    {openDropdown() === "day" ? "▴" : "▾"}
-                  </Text>
-                </View>
+                <SettingsCheckboxIndicator
+                  checked={logDayLimited}
+                  darkMode={store.darkMode}
+                />
+                <Text style={{ fontSize: 14, color: p().textPrimary }}>
+                  {t("settings.logDayLabel")}
+                </Text>
               </View>
 
-              <If when={openDropdown() === "day" && logDayLimited()}>
-                <Overlay
-                  anchor={daySelectRef()}
-                  placement="bottom"
-                  align="start"
-                  offset={4}
-                  margin={8}
-                  onPressOutside={() => {
-                    if (openDropdown() === "day") {
-                      openDropdown.set(null);
-                    }
-                  }}
-                  onCancel={() => {
-                    if (openDropdown() === "day") {
-                      openDropdown.set(null);
-                    }
-                  }}
-                >
-                  <View
-                    testID="settings-log-day-menu"
-                    style={{
-                      width: 210,
-                      borderRadius: 6,
-                      borderWidth: 1,
-                      borderColor: p().borderStrong,
-                      backgroundColor: p().surface,
-                      paddingVertical: 4,
-                      boxShadow: [
-                        { x: 0, y: 8, blur: 20, color: "rgba(0, 0, 0, 0.24)" },
-                      ],
-                    }}
-                  >
-                    {LOG_DAY_OPTIONS.map((opt) => {
-                      const selected = logSaveDay() === opt.value;
-                      return (
-                        <View
-                          testID={`settings-log-day-opt-${opt.value}`}
-                          onPress={() => {
-                            logSaveDay.set(opt.value);
-                            openDropdown.set(null);
-                          }}
-                          style={{
-                            paddingHorizontal: 12,
-                            paddingVertical: 7,
-                            backgroundColor: selected
-                              ? p().primarySoft
-                              : "transparent",
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                          }}
-                        >
-                          <Text
-                            style={{
-                              fontSize: 13,
-                              fontWeight: selected ? "600" : "400",
-                              color: selected ? p().primary : p().textPrimary,
-                            }}
-                          >
-                            {opt.getLabel()}
-                          </Text>
-                          {selected ? (
-                            <Text
-                              style={{
-                                fontSize: 12,
-                                fontWeight: "700",
-                                color: p().primary,
-                              }}
-                            >
-                              ✓
-                            </Text>
-                          ) : null}
-                        </View>
-                      );
-                    })}
-                  </View>
-                </Overlay>
-              </If>
+              <SettingsDropdownTrigger<number>
+                selectTestID="settings-log-day-select"
+                menuTestID="settings-log-day-menu"
+                optionTestIDPrefix="settings-log-day-opt-"
+                width={210}
+                height={34}
+                align="start"
+                darkMode={store.darkMode}
+                enabled={logDayLimited}
+                open={() => openDropdown() === "day"}
+                displayText={() =>
+                  logDayLimited()
+                    ? formatLogDayLabel(logSaveDay())
+                    : t("common.unlimited")
+                }
+                selectedValue={logSaveDay}
+                options={LOG_DAY_OPTIONS}
+                onToggle={() =>
+                  openDropdown.set(openDropdown() === "day" ? null : "day")
+                }
+                onClose={() => {
+                  if (openDropdown() === "day") openDropdown.set(null);
+                }}
+                onSelect={(val) => logSaveDay.set(val)}
+              />
             </View>
           </View>
 
@@ -832,13 +428,8 @@ export function SettingsPage(props: SettingsPageProps) {
               {t("settings.speedLimitTitle")}
             </Text>
 
-            {/* Row 1: 最大上传速度 */}
             <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 10,
-              }}
+              style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
             >
               <View
                 testID="settings-upload-limit-checkbox"
@@ -850,7 +441,10 @@ export function SettingsPage(props: SettingsPageProps) {
                   width: 152,
                 }}
               >
-                {renderCheckbox(uploadLimited())}
+                <SettingsCheckboxIndicator
+                  checked={uploadLimited}
+                  darkMode={store.darkMode}
+                />
                 <Text style={{ fontSize: 14, color: p().textPrimary }}>
                   {t("settings.maxUploadSpeed")}
                 </Text>
@@ -886,13 +480,7 @@ export function SettingsPage(props: SettingsPageProps) {
                     />
                   </View>
                 ) : (
-                  <Text
-                    style={{
-                      flex: 1,
-                      fontSize: 13,
-                      color: p().textMuted,
-                    }}
-                  >
+                  <Text style={{ flex: 1, fontSize: 13, color: p().textMuted }}>
                     {t("common.unlimited")}
                   </Text>
                 )}
@@ -908,13 +496,8 @@ export function SettingsPage(props: SettingsPageProps) {
               </View>
             </View>
 
-            {/* Row 2: 最大下载速度 */}
             <View
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 10,
-              }}
+              style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
             >
               <View
                 testID="settings-download-limit-checkbox"
@@ -926,7 +509,10 @@ export function SettingsPage(props: SettingsPageProps) {
                   width: 152,
                 }}
               >
-                {renderCheckbox(downloadLimited())}
+                <SettingsCheckboxIndicator
+                  checked={downloadLimited}
+                  darkMode={store.darkMode}
+                />
                 <Text style={{ fontSize: 14, color: p().textPrimary }}>
                   {t("settings.maxDownloadSpeed")}
                 </Text>
@@ -964,13 +550,7 @@ export function SettingsPage(props: SettingsPageProps) {
                     />
                   </View>
                 ) : (
-                  <Text
-                    style={{
-                      flex: 1,
-                      fontSize: 13,
-                      color: p().textMuted,
-                    }}
-                  >
+                  <Text style={{ flex: 1, fontSize: 13, color: p().textMuted }}>
                     {t("common.unlimited")}
                   </Text>
                 )}
@@ -987,192 +567,8 @@ export function SettingsPage(props: SettingsPageProps) {
             </View>
           </View>
 
-          {/* Connected NAS Devices */}
-          <View
-            style={{
-              backgroundColor: p().surface,
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: p().border,
-              padding: 16,
-              gap: 10,
-            }}
-          >
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                alignItems: "center",
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 14,
-                  fontWeight: "700",
-                  color: p().textPrimary,
-                }}
-              >
-                {t("settings.devicesTitle")}
-              </Text>
-              <View
-                onPress={() => store.openConnectModal()}
-                style={{
-                  paddingHorizontal: 10,
-                  paddingVertical: 5,
-                  borderRadius: 6,
-                  backgroundColor: p().primarySoft,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: "600",
-                    color: p().primary,
-                  }}
-                >
-                  {t("settings.addDeviceBtn")}
-                </Text>
-              </View>
-            </View>
-
-            {store.accounts().length === 0 ? (
-              <View style={{ alignItems: "center", paddingVertical: 14, gap: 8 }}>
-                <Image
-                  src={
-                    store.darkMode()
-                      ? ASSETS.empty.noDeviceDark
-                      : ASSETS.empty.noDeviceLight
-                  }
-                  style={{ width: 96, height: 80 }}
-                />
-                <Text style={{ fontSize: 12, color: p().textMuted }}>
-                  {t("settings.noDevices")}
-                </Text>
-              </View>
-            ) : (
-              <View style={{ gap: 8 }}>
-                {store.accounts().map((acc) => (
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      padding: 10,
-                      borderRadius: 8,
-                      backgroundColor: p().surfaceAlt,
-                      borderWidth: 1,
-                      borderColor: p().border,
-                    }}
-                  >
-                    <View
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        gap: 10,
-                      }}
-                    >
-                      <Image
-                        src={ASSETS.files.ssdIcon}
-                        style={{ width: 22, height: 22 }}
-                      />
-                      <View style={{ gap: 2 }}>
-                        <Text
-                          style={{
-                            fontSize: 13,
-                            fontWeight: "600",
-                            color: p().textPrimary,
-                          }}
-                        >
-                          {`${acc.nasName} (${acc.username})`}
-                        </Text>
-                        <Text style={{ fontSize: 11, color: p().textMuted }}>
-                          {`${acc.host}:${acc.port} · fnOS ${acc.fnosVersion || t("common.unknown")} · ${acc.osEdition}${acc.fnId ? ` · FN ID: ${acc.fnId}` : ""}`}
-                        </Text>
-                      </View>
-                    </View>
-                    <View
-                      onPress={() => store.deleteAccount(acc.id)}
-                      style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 5,
-                        borderRadius: 6,
-                        backgroundColor: p().dangerSoft,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 11,
-                          fontWeight: "600",
-                          color: p().danger,
-                        }}
-                      >
-                        {t("settings.deleteDeviceBtn")}
-                      </Text>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            )}
-          </View>
-
-          {/* Version Info / About */}
-          <View
-            testID="settings-version-card"
-            style={{
-              backgroundColor: p().surface,
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: p().border,
-              padding: 16,
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <View style={{ gap: 2 }}>
-              <Text
-                testID="settings-version-card-title"
-                style={{
-                  fontSize: 14,
-                  fontWeight: "700",
-                  color: p().textPrimary,
-                }}
-              >
-                {store.updateCheckEnabled()
-                  ? t("settings.versionTitle")
-                  : t("settings.aboutTitle")}
-              </Text>
-              <Text style={{ fontSize: 12, color: p().textMuted }}>
-                {t("settings.currentVersion", { version: store.appVersion() })}
-              </Text>
-            </View>
-            {store.updateCheckEnabled() ? (
-              <View
-                testID="btn-check-update"
-                onPress={() =>
-                  store.showToast("info", t("settings.alreadyLatestToast"))
-                }
-                style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 7,
-                  borderRadius: 8,
-                  backgroundColor: p().surfaceAlt,
-                  borderWidth: 1,
-                  borderColor: p().borderStrong,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: "600",
-                    color: p().textPrimary,
-                  }}
-                >
-                  {t("settings.checkUpdateBtn")}
-                </Text>
-              </View>
-            ) : null}
-          </View>
+          <DevicesCard store={store} />
+          <VersionCard store={store} />
         </View>
       </Scroll>
     </View>
