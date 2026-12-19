@@ -91,6 +91,7 @@ function createTrayHarnessGateway() {
     clearLogs: async () => ({ ok: true, data: { cleared: true } }),
     exportLogs: async () => ({ ok: true, data: { path: "" } }),
     updateSettings: async (s) => ({ ok: true, data: s }),
+    subscribeState: () => () => {},
   };
 
   return {

@@ -565,6 +565,21 @@ impl BootstrapDto {
     }
 }
 
+/// Incremental state push emitted by Rust whenever accounts, tasks, summary, or logs change.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct StatePushDto {
+    /// Monotonically increasing revision number for ordering and deduplication.
+    pub revision: u64,
+    /// Current saved NAS accounts.
+    pub accounts: Vec<NasAccountDto>,
+    /// Current configured sync tasks with latest status and progress.
+    pub tasks: Vec<SyncTaskDto>,
+    /// Current aggregate dashboard summary.
+    pub summary: DashboardSummaryDto,
+    /// Whether new or cleared sync log entries occurred since the previous push.
+    pub logs_changed: bool,
+}
+
 /// Non-blocking acknowledgement returned when scheduling an immediate sync run.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SyncTriggerResultDto {

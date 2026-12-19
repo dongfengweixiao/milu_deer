@@ -18,4 +18,5 @@ milu-deer-application = { path = "../../crates/application", default-features = 
 milu-deer-domain = { path = "../../crates/domain", default-features = false }
 milu-deer-infrastructure = { path = "../../crates/infrastructure", default-features = false }
 nsh-core = "0.10.1"
+tokio = { version = "1", features = ["sync"] }
 tracing = "0.1"

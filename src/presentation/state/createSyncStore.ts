@@ -18,6 +18,7 @@ import type {
   NasServerProbeDto,
   NavTab,
   RemoteDirEntryDto,
+  StatePushDto,
   SyncGateway,
   SyncLogEntryDto,
   SyncTaskDto,
@@ -186,6 +187,7 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
 
   let disposed = false;
   let sessionEpoch = 0;
+  let lastPushRevision = 0;
   let logQuerySeq = 0;
   let toastSeq = 0;
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -295,30 +297,44 @@ export function createSyncStore(gateway: SyncGateway): SyncStore {
     logs.set(res.data);
   };
 
-  // Hydrate asynchronously on store creation (non-blocking)
-  void refreshBootstrap();
+  const applyStatePush = (push: StatePushDto) => {
+    if (disposed || push.revision <= lastPushRevision) return;
+    lastPushRevision = push.revision;
+    untracked(() => {
+      batch(() => {
+        const nextAccounts = reconcileById(accounts(), push.accounts, isSameAccount);
+        if (nextAccounts !== accounts()) {
+          accounts.set(nextAccounts);
+        }
 
-  // Temporary live-update timer (replaced by Rust push subscription in P1-2)
-  let pollInFlight = false;
-  const pollBootstrapSilently = async () => {
-    if (disposed || pollInFlight || busy()) return;
-    pollInFlight = true;
-    const epoch = sessionEpoch;
-    try {
-      const res = await gateway.getBootstrap();
-      if (disposed || epoch !== sessionEpoch || !res.ok || !res.data) return;
-      applyBootstrapData(res.data, false);
-    } finally {
-      pollInFlight = false;
+        const nextTasks = reconcileById(tasks(), push.tasks, isSameTask);
+        if (nextTasks !== tasks()) {
+          tasks.set(nextTasks);
+        }
+
+        if (!isSameSummary(summary(), push.summary)) {
+          summary.set(push.summary);
+        }
+
+        const curSel = selectedAccountId();
+        if (curSel !== null && !push.accounts.some((a) => a.id === curSel)) {
+          selectedAccountId.set(null);
+        }
+      });
+    });
+
+    if (push.logsChanged && activeTab() === "log") {
+      void queryLogs({ limit: 200 });
     }
   };
-  const pollTimer = setInterval(() => {
-    void pollBootstrapSilently();
-  }, 2000);
+
+  // Subscribe to Rust-pushed state updates (zero idle polling) and hydrate once on startup.
+  const unsubscribeState = gateway.subscribeState(applyStatePush);
+  void refreshBootstrap();
 
   const dispose = () => {
     disposed = true;
-    clearInterval(pollTimer);
+    unsubscribeState();
     if (toastTimer !== null) {
       clearTimeout(toastTimer);
       toastTimer = null;

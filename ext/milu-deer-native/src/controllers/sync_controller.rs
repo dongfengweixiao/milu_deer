@@ -3,7 +3,9 @@
 //! Contains NO core business rules; delegates every operation to `milu-deer-application`
 //! and runs blocking I/O off the NSH engine thread via `blocking(...)`.
 
-use milu_deer_application::dto::{CreateTaskInput, UpdateTaskInput};
+use milu_deer_application::dto::{
+    CreateTaskInput, UpdateTaskInput, compute_dashboard_summary,
+};
 use milu_deer_application::use_cases::{
     BrowseRemoteDirsUseCase, ConnectNasUseCase, CreateRemoteDirUseCase, CreateTaskUseCase,
     DeleteNasAccountUseCase, DiscoverLanDevicesUseCase, GetBootstrapUseCase, ManageLogsUseCase,
@@ -24,13 +26,15 @@ use milu_deer_infrastructure::vfs::{CloudHydrator, LinuxFuseVfsManager};
 use nsh_core::file_dialog::OpenDialog;
 use nsh_core::prelude::*;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
+use tokio::sync::broadcast;
 
 use super::cloud_bridge::SyncControllerCloudBridge;
 use super::dto::{
-    AppSettingsDto, BootstrapDto, CreateTaskPayloadDto, DiscoveredDeviceDto, LocalDirItemDto,
-    LogQueryPayloadDto, NasAccountDto, NasServerProbeDto, RemoteDirEntryDto, SyncLogEntryDto,
-    SyncTaskDto, SyncTriggerResultDto, UpdateTaskPayloadDto,
+    AppSettingsDto, BootstrapDto, CreateTaskPayloadDto, DashboardSummaryDto, DiscoveredDeviceDto,
+    LocalDirItemDto, LogQueryPayloadDto, NasAccountDto, NasServerProbeDto, RemoteDirEntryDto,
+    StatePushDto, SyncLogEntryDto, SyncTaskDto, SyncTriggerResultDto, UpdateTaskPayloadDto,
 };
 use super::worker::SyncWorkerHandle;
 
@@ -77,8 +81,31 @@ pub(crate) struct SyncRuntime {
     pub worker: Arc<SyncWorkerHandle>,
 }
 
+fn build_state_push(
+    repo: &SqliteSyncRepository,
+    revision: &AtomicU64,
+    logs_changed: bool,
+) -> Option<StatePushDto> {
+    let accounts = repo.list_accounts().ok()?;
+    let tasks = repo.list_tasks().ok()?;
+    let summary = compute_dashboard_summary(&accounts, &tasks);
+    let rev = revision.fetch_add(1, Ordering::SeqCst) + 1;
+    Some(StatePushDto {
+        revision: rev,
+        accounts: accounts.iter().map(NasAccountDto::from).collect(),
+        tasks: tasks.iter().map(SyncTaskDto::from).collect(),
+        summary: DashboardSummaryDto::from(&summary),
+        logs_changed,
+    })
+}
+
 impl SyncRuntime {
-    fn initialize(paths: &AppPaths, options: &SyncControllerOptions) -> Self {
+    fn initialize(
+        paths: &AppPaths,
+        options: &SyncControllerOptions,
+        push_tx: broadcast::Sender<StatePushDto>,
+        revision: Arc<AtomicU64>,
+    ) -> Self {
         init_logging_in_dir(&paths.logs_dir);
 
         let shared_rt = create_shared_io_runtime().ok();
@@ -149,7 +176,19 @@ impl SyncRuntime {
         }
 
         if !options.disable_auto_sync {
-            let noop_hook: Arc<dyn Fn() + Send + Sync> = Arc::new(|| {});
+            let hook_repo = Arc::clone(&repo);
+            let hook_tx = push_tx;
+            let hook_rev = revision;
+            let on_cycle_changed: Arc<dyn Fn(bool) + Send + Sync> =
+                Arc::new(move |logs_changed| {
+                    if hook_tx.receiver_count() == 0 {
+                        return;
+                    }
+                    if let Some(push) = build_state_push(hook_repo.as_ref(), &hook_rev, logs_changed)
+                    {
+                        let _ = hook_tx.send(push);
+                    }
+                });
             worker.spawn(
                 Arc::clone(&gateway),
                 Arc::clone(&repo),
@@ -157,7 +196,7 @@ impl SyncRuntime {
                 Arc::clone(&status_server),
                 Arc::clone(&vfs_manager),
                 Arc::clone(&sync_lock),
-                noop_hook,
+                on_cycle_changed,
             );
         }
 
@@ -185,15 +224,33 @@ struct LazyRuntime {
     options: SyncControllerOptions,
     cell: Arc<OnceLock<Arc<SyncRuntime>>>,
     init_lock: Arc<Mutex<()>>,
+    push_tx: broadcast::Sender<StatePushDto>,
+    revision: Arc<AtomicU64>,
 }
 
 impl LazyRuntime {
     fn new(paths: AppPaths, options: SyncControllerOptions) -> Self {
+        let (push_tx, _) = broadcast::channel(32);
         Self {
             paths,
             options,
             cell: Arc::new(OnceLock::new()),
             init_lock: Arc::new(Mutex::new(())),
+            push_tx,
+            revision: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    fn subscribe(&self) -> broadcast::Receiver<StatePushDto> {
+        self.push_tx.subscribe()
+    }
+
+    fn publish_state(&self, rt: &SyncRuntime, logs_changed: bool) {
+        if self.push_tx.receiver_count() == 0 {
+            return;
+        }
+        if let Some(push) = build_state_push(rt.repo.as_ref(), &self.revision, logs_changed) {
+            let _ = self.push_tx.send(push);
         }
     }
 
@@ -205,7 +262,12 @@ impl LazyRuntime {
         if let Some(rt) = self.cell.get() {
             return Arc::clone(rt);
         }
-        let initialized = Arc::new(SyncRuntime::initialize(&self.paths, &self.options));
+        let initialized = Arc::new(SyncRuntime::initialize(
+            &self.paths,
+            &self.options,
+            self.push_tx.clone(),
+            Arc::clone(&self.revision),
+        ));
         let _ = self.cell.set(Arc::clone(&initialized));
         initialized
     }
@@ -220,11 +282,11 @@ impl LazyRuntime {
 async fn run_blocking<T, F>(lazy: LazyRuntime, op: F) -> Result<T, String>
 where
     T: Send + 'static,
-    F: FnOnce(&SyncRuntime) -> Result<T, String> + Send + 'static,
+    F: FnOnce(&SyncRuntime, &LazyRuntime) -> Result<T, String> + Send + 'static,
 {
     blocking(move || {
         let rt = lazy.get_or_init();
-        op(rt.as_ref())
+        op(rt.as_ref(), &lazy)
     })
     .await
     .map_err(|err| format!("后台任务执行异常: {err}"))?
@@ -265,10 +327,31 @@ impl SyncController {
         Self::new_with_paths(AppPaths::resolve_default(), SyncControllerOptions::from_env())
     }
 
+    /// Subscribes to Rust-pushed incremental state updates (accounts, tasks, summary, and log-change flag).
+    /// Returns a stop function that cancels the engine-thread push task when called or when its owner unmounts.
+    pub async fn on_state_change(
+        this: Instance<Self>,
+        #[args(snapshot)] listener: Callback<StatePushDto>,
+    ) -> Stop {
+        let mut rx = this.with(|ctrl| ctrl.lazy.subscribe());
+        let task = spawn(async move {
+            loop {
+                match rx.recv().await {
+                    Ok(snapshot) => listener.post(snapshot),
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
+        Stop::new(move || {
+            task.cancel();
+        })
+    }
+
     /// Loads saved accounts, tasks, recent logs, settings, summary, and optional `.env` prefill.
     pub async fn get_bootstrap(this: Instance<Self>) -> Result<BootstrapDto, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, |rt| {
+        run_blocking(lazy, |rt, _| {
             let snap = GetBootstrapUseCase::new(rt.repo.as_ref())
                 .execute()
                 .map_err(|e| e.to_string())?;
@@ -284,7 +367,7 @@ impl SyncController {
         prefer_https: bool,
     ) -> Result<NasServerProbeDto, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, _| {
             ProbeNasServerUseCase::new(rt.gateway.as_ref())
                 .execute(&address, prefer_https)
                 .map(NasServerProbeDto::from)
@@ -302,7 +385,7 @@ impl SyncController {
         prefer_https: bool,
     ) -> Result<NasAccountDto, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, lazy| {
             let acc = ConnectNasUseCase::new(rt.gateway.as_ref(), rt.repo.as_ref())
                 .execute(&address, &username, &password, prefer_https)
                 .map_err(|e| e.to_string())?;
@@ -310,6 +393,7 @@ impl SyncController {
                 rt.status_server.sync_tasks_snapshot(&tasks);
             }
             rt.worker.wake_all();
+            lazy.publish_state(rt, false);
             Ok(NasAccountDto::from(&acc))
         })
         .await
@@ -318,7 +402,7 @@ impl SyncController {
     /// Removes a saved NAS account and its associated sync tasks.
     pub async fn delete_account(this: Instance<Self>, account_id: u64) -> Result<u64, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, lazy| {
             DeleteNasAccountUseCase::new(rt.repo.as_ref())
                 .execute(account_id)
                 .map_err(|e| e.to_string())?;
@@ -326,6 +410,7 @@ impl SyncController {
                 rt.status_server.sync_tasks_snapshot(&tasks);
                 rt.vfs_manager.sync_all_tasks(&tasks);
             }
+            lazy.publish_state(rt, false);
             Ok(account_id)
         })
         .await
@@ -336,7 +421,7 @@ impl SyncController {
         this: Instance<Self>,
     ) -> Result<Vec<DiscoveredDeviceDto>, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, |rt| {
+        run_blocking(lazy, |rt, _| {
             DiscoverLanDevicesUseCase::new(rt.gateway.as_ref())
                 .execute()
                 .map(|list| list.into_iter().map(DiscoveredDeviceDto::from).collect())
@@ -353,7 +438,7 @@ impl SyncController {
         is_team: bool,
     ) -> Result<Vec<RemoteDirEntryDto>, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, _| {
             let opt = if path.trim().is_empty() {
                 None
             } else {
@@ -374,7 +459,7 @@ impl SyncController {
         path: String,
     ) -> Result<String, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, _| {
             CreateRemoteDirUseCase::new(rt.gateway.as_ref(), rt.repo.as_ref())
                 .execute(account_id, &path)
                 .map_err(|e| e.to_string())?;
@@ -389,7 +474,7 @@ impl SyncController {
         path: String,
     ) -> Result<Vec<LocalDirItemDto>, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, _| {
             let opt = if path.trim().is_empty() {
                 None
             } else {
@@ -435,7 +520,7 @@ impl SyncController {
         payload: CreateTaskPayloadDto,
     ) -> Result<SyncTaskDto, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, lazy| {
             let input: CreateTaskInput = payload.into();
             let task = CreateTaskUseCase::new(rt.repo.as_ref(), rt.fs.as_ref())
                 .with_status_publisher(rt.status_server.as_ref())
@@ -443,6 +528,7 @@ impl SyncController {
                 .map_err(|e| e.to_string())?;
             rt.vfs_manager.sync_task(&task);
             rt.worker.wake_all();
+            lazy.publish_state(rt, false);
             Ok(SyncTaskDto::from(&task))
         })
         .await
@@ -454,7 +540,7 @@ impl SyncController {
         payload: UpdateTaskPayloadDto,
     ) -> Result<SyncTaskDto, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, lazy| {
             let input: UpdateTaskInput = payload.into();
             let task = UpdateTaskUseCase::new(rt.repo.as_ref(), rt.fs.as_ref())
                 .with_status_publisher(rt.status_server.as_ref())
@@ -462,6 +548,7 @@ impl SyncController {
                 .map_err(|e| e.to_string())?;
             rt.vfs_manager.sync_task(&task);
             rt.worker.wake_all();
+            lazy.publish_state(rt, false);
             Ok(SyncTaskDto::from(&task))
         })
         .await
@@ -470,11 +557,12 @@ impl SyncController {
     /// Pauses a sync task.
     pub async fn pause_task(this: Instance<Self>, task_id: u64) -> Result<SyncTaskDto, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, lazy| {
             let task = MutateTaskStateUseCase::new(rt.repo.as_ref())
                 .with_status_publisher(rt.status_server.as_ref())
                 .pause(task_id)
                 .map_err(|e| e.to_string())?;
+            lazy.publish_state(rt, false);
             Ok(SyncTaskDto::from(&task))
         })
         .await
@@ -483,12 +571,13 @@ impl SyncController {
     /// Resumes a paused sync task.
     pub async fn resume_task(this: Instance<Self>, task_id: u64) -> Result<SyncTaskDto, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, lazy| {
             let task = MutateTaskStateUseCase::new(rt.repo.as_ref())
                 .with_status_publisher(rt.status_server.as_ref())
                 .resume(task_id)
                 .map_err(|e| e.to_string())?;
             rt.worker.wake_all();
+            lazy.publish_state(rt, false);
             Ok(SyncTaskDto::from(&task))
         })
         .await
@@ -501,13 +590,14 @@ impl SyncController {
         open_cloud: bool,
     ) -> Result<SyncTaskDto, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, lazy| {
             let task = MutateTaskStateUseCase::new(rt.repo.as_ref())
                 .with_status_publisher(rt.status_server.as_ref())
                 .set_open_cloud(task_id, open_cloud)
                 .map_err(|e| e.to_string())?;
             rt.vfs_manager.sync_task(&task);
             rt.worker.wake_all();
+            lazy.publish_state(rt, false);
             Ok(SyncTaskDto::from(&task))
         })
         .await
@@ -516,12 +606,13 @@ impl SyncController {
     /// Deletes a sync task (without deleting synced local files).
     pub async fn delete_task(this: Instance<Self>, task_id: u64) -> Result<u64, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, lazy| {
             MutateTaskStateUseCase::new(rt.repo.as_ref())
                 .with_status_publisher(rt.status_server.as_ref())
                 .delete(task_id)
                 .map_err(|e| e.to_string())?;
             rt.vfs_manager.deactivate_task(task_id, true);
+            lazy.publish_state(rt, false);
             Ok(task_id)
         })
         .await
@@ -533,7 +624,7 @@ impl SyncController {
         task_id: u64,
     ) -> Result<SyncTriggerResultDto, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, _| {
             let exists = rt
                 .repo
                 .get_task(task_id)
@@ -557,7 +648,7 @@ impl SyncController {
         filter: LogQueryPayloadDto,
     ) -> Result<Vec<SyncLogEntryDto>, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, _| {
             let domain_filter: LogQueryFilter = filter.into();
             ManageLogsUseCase::new(rt.repo.as_ref(), rt.fs.as_ref())
                 .query(&domain_filter)
@@ -570,10 +661,11 @@ impl SyncController {
     /// Clears all persisted sync logs.
     pub async fn clear_logs(this: Instance<Self>) -> Result<bool, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, |rt| {
+        run_blocking(lazy, |rt, lazy| {
             ManageLogsUseCase::new(rt.repo.as_ref(), rt.fs.as_ref())
                 .clear_all()
                 .map_err(|e| e.to_string())?;
+            lazy.publish_state(rt, true);
             Ok(true)
         })
         .await
@@ -582,7 +674,7 @@ impl SyncController {
     /// Exports sync logs to a CSV file in Downloads and returns the exported path.
     pub async fn export_logs(this: Instance<Self>) -> Result<String, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, |rt| {
+        run_blocking(lazy, |rt, _| {
             ManageLogsUseCase::new(rt.repo.as_ref(), rt.fs.as_ref())
                 .export_all()
                 .map_err(|e| e.to_string())
@@ -596,7 +688,7 @@ impl SyncController {
         settings: AppSettingsDto,
     ) -> Result<AppSettingsDto, String> {
         let lazy = Self::clone_lazy(&this);
-        run_blocking(lazy, move |rt| {
+        run_blocking(lazy, move |rt, _| {
             let domain_settings: AppSettings = settings.into();
             ManageSettingsUseCase::new(rt.repo.as_ref())
                 .update(domain_settings)
@@ -644,6 +736,45 @@ mod tests {
         assert!(snap.tasks.is_empty());
         assert!(paths.sqlite_db.is_file());
 
+        drop(rt);
+        drop(ctrl);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn publish_state_broadcasts_monotonic_revisions_only_when_subscribed() {
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!("milu_deer_ctrl_push_{stamp}"));
+        let paths = AppPaths::from_root(&root);
+        let ctrl = SyncController::new_with_paths(
+            paths,
+            SyncControllerOptions {
+                disable_auto_sync: true,
+                disable_status_server: true,
+                disable_fuse: true,
+                use_in_memory_keystore: true,
+            },
+        );
+        let rt = ctrl.lazy.get_or_init();
+
+        // Without subscribers, publish_state is a cheap no-op and does not advance revision.
+        ctrl.lazy.publish_state(&rt, false);
+
+        let mut rx = ctrl.lazy.subscribe();
+        ctrl.lazy.publish_state(&rt, false);
+        ctrl.lazy.publish_state(&rt, true);
+
+        let first = rx.try_recv().expect("first push received");
+        let second = rx.try_recv().expect("second push received");
+        assert_eq!(first.revision, 1);
+        assert!(!first.logs_changed);
+        assert_eq!(second.revision, 2);
+        assert!(second.logs_changed);
+
+        drop(rx);
         drop(rt);
         drop(ctrl);
         let _ = fs::remove_dir_all(&root);

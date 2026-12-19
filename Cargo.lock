@@ -1282,6 +1282,7 @@ dependencies = [
  "milu-deer-domain",
  "milu-deer-infrastructure",
  "nsh-core",
+ "tokio",
  "tracing",
 ]
 

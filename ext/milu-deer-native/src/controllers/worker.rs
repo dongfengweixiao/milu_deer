@@ -72,7 +72,7 @@ impl SyncWorkerHandle {
         status_server: Arc<DolphinStatusServer>,
         vfs_manager: Arc<LinuxFuseVfsManager>,
         sync_lock: Arc<Mutex<()>>,
-        on_cycle_changed: Arc<dyn Fn() + Send + Sync>,
+        on_cycle_changed: Arc<dyn Fn(bool) + Send + Sync>,
     ) {
         let stop = Arc::clone(&self.stop);
         let wake = Arc::clone(&self.wake);
@@ -188,7 +188,7 @@ fn run_single_task(
     vfs_manager: &Arc<LinuxFuseVfsManager>,
     sync_lock: &Arc<Mutex<()>>,
     error_backoff: &mut HashMap<u64, Instant>,
-    on_cycle_changed: &Arc<dyn Fn() + Send + Sync>,
+    on_cycle_changed: &Arc<dyn Fn(bool) + Send + Sync>,
 ) {
     let Ok(_guard) = sync_lock.lock() else {
         return;
@@ -226,11 +226,11 @@ fn run_single_task(
                     vfs_manager.sync_task(&refreshed);
                 }
             }
-            if report.uploaded_count > 0
+            let had_file_changes = report.uploaded_count > 0
                 || report.downloaded_count > 0
                 || report.deleted_local_count > 0
-                || report.deleted_remote_count > 0
-            {
+                || report.deleted_remote_count > 0;
+            if had_file_changes {
                 tracing::info!(
                     task_id = task_id,
                     uploaded = report.uploaded_count,
@@ -240,7 +240,7 @@ fn run_single_task(
                     "Background sync cycle completed with changes"
                 );
             }
-            on_cycle_changed();
+            on_cycle_changed(had_file_changes);
         }
         Ok(report) => {
             if is_cloud {
@@ -258,7 +258,7 @@ fn run_single_task(
                 task_id,
                 Instant::now() + Duration::from_secs(AUTO_SYNC_ERROR_BACKOFF_SECS),
             );
-            on_cycle_changed();
+            on_cycle_changed(true);
         }
         Err(err) => {
             if is_cloud {
@@ -273,7 +273,7 @@ fn run_single_task(
                 task_id,
                 Instant::now() + Duration::from_secs(AUTO_SYNC_ERROR_BACKOFF_SECS),
             );
-            on_cycle_changed();
+            on_cycle_changed(true);
         }
     }
 }

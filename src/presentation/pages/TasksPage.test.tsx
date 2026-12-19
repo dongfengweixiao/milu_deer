@@ -70,22 +70,21 @@ test("TasksPage preserves scroll position and performs granular updates on task 
   expect(scrolledCard8).not.toBeNull();
   expect(scrolledCard8!.y).toBeLessThan(initialCard8!.y - 200);
 
-  // 1) Background 2s poll with identical data: zero UI work and scroll offset unchanged
-  const workBeforeNoop = app.workCounts();
-  await app.clock!.runFor(2100);
+  // 1) Idle clock advance + identical no-op push: zero UI work and scroll offset unchanged
+  const workBeforeIdle = app.workCounts();
+  await app.clock!.runFor(5000);
+  await app.host.send("pushNoop");
   const workAfterNoop = app.workCounts();
 
   expect(app.layout("id:task-card-8")!.y).toBe(scrolledCard8!.y);
-  expect(workAfterNoop.commits - workBeforeNoop.commits).toBe(0);
-  expect(workAfterNoop.mountItems - workBeforeNoop.mountItems).toBe(0);
-  expect(workAfterNoop.layouts - workBeforeNoop.layouts).toBe(0);
+  expect(workAfterNoop.commits - workBeforeIdle.commits).toBe(0);
+  expect(workAfterNoop.mountItems - workBeforeIdle.mountItems).toBe(0);
+  expect(workAfterNoop.layouts - workBeforeIdle.layouts).toBe(0);
 
-  // 2) Background 2s poll where ONLY task 8 changes status (4 -> 2 "正在同步"):
-  //    scroll stays intact and only the 3 changed visual bindings on card 8 update
-  //    (badge backgroundColor, badge glyph, status label — not all 10 cards).
-  await app.host.send("setTaskStatus", { taskId: 8, status: 2 });
+  // 2) Rust push where ONLY task 8 changes status (4 -> 2 "正在同步"):
+  //    updates immediately without polling, scroll stays intact, and only card 8 bindings update.
   const workBeforeStatusChange = app.workCounts();
-  await app.clock!.runFor(2100);
+  await app.host.send("setTaskStatus", { taskId: 8, status: 2 });
   const workAfterStatusChange = app.workCounts();
 
   expect(app.texts()).toContain("正在同步");
@@ -102,12 +101,11 @@ test("TasksPage preserves scroll position and performs granular updates on task 
   expect(app.layout("id:task-card-8")!.y).toBe(scrolledCard8!.y);
   expect(workAfterPause.mountItems - workBeforePause.mountItems).toBeLessThanOrEqual(6);
 
-  // 4) Open task 8 popover menu and survive a background poll mutating another task (task 2)
+  // 4) Open task 8 popover menu and survive a pushed update mutating another task (task 2)
   await app.press("id:task-more-btn-8");
   expect(app.shows("id:task-menu-8")).toBe(true);
 
   await app.host.send("setTaskStatus", { taskId: 2, status: 2 });
-  await app.clock!.runFor(2100);
 
   expect(app.shows("id:task-menu-8")).toBe(true);
   expect(app.layout("id:task-card-8")!.y).toBe(scrolledCard8!.y);
@@ -116,10 +114,9 @@ test("TasksPage preserves scroll position and performs granular updates on task 
   await app.press("id:task-more-btn-8");
   expect(app.shows("id:task-menu-8")).toBe(false);
 
-  // 5) Updating device group header metadata only updates the header text, keeping cards & scroll intact
-  await app.host.send("renameAccount", { accountId: 2, nasName: "BetaNAS-Renamed" });
+  // 5) Updating device group header metadata via push only updates the header text, keeping cards & scroll intact
   const workBeforeRename = app.workCounts();
-  await app.clock!.runFor(2100);
+  await app.host.send("renameAccount", { accountId: 2, nasName: "BetaNAS-Renamed" });
   const workAfterRename = app.workCounts();
 
   expect(app.texts()).toContain("BetaNAS-Renamed");
@@ -127,16 +124,14 @@ test("TasksPage preserves scroll position and performs granular updates on task 
   expect(workAfterRename.mountItems - workBeforeRename.mountItems).toBeLessThanOrEqual(8);
   expect(workAfterRename.textMeasures - workBeforeRename.textMeasures).toBeLessThanOrEqual(2);
 
-  // 6) Appending a new task via background poll keeps scroll position on existing cards
+  // 6) Appending a new task via push keeps scroll position on existing cards
   await app.host.send("addTask", { id: 11, nasAccId: 2, name: "Beta-Task-11" });
-  await app.clock!.runFor(2100);
 
   expect(app.shows("id:task-card-11")).toBe(true);
   expect(app.layout("id:task-card-8")!.y).toBe(scrolledCard8!.y);
 
   // 7) Removing a task below the scrolled card keeps scroll position intact
   await app.host.send("removeTask", { taskId: 11 });
-  await app.clock!.runFor(2100);
 
   expect(app.shows("id:task-card-11")).toBe(false);
   expect(app.layout("id:task-card-8")!.y).toBe(scrolledCard8!.y);
@@ -170,9 +165,8 @@ test("Task dropdown renders in Overlay above sibling cards and supports locked r
   await app.keyboard.press("escape");
   expect(app.shows("id:task-menu-1")).toBe(false);
 
-  // 2) Simulate account error (status = 9, "账号异常") on task 2
+  // 2) Simulate account error (status = 9, "账号异常") on task 2 via Rust push
   await app.host.send("setTaskStatus", { taskId: 2, status: 9 });
-  await app.clock!.runFor(2100);
   expect(app.texts()).toContain("账号异常");
 
   await app.press("id:task-more-btn-2");

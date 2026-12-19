@@ -12,6 +12,7 @@ import {
   type NasAccountDto,
   type NasServerProbeDto,
   type RemoteDirEntryDto,
+  type StatePushDto,
   type SyncLogEntryDto,
   type SyncModeDto,
   type SyncTaskDto,
@@ -35,6 +36,7 @@ export type {
   NasAccountDto,
   NasServerProbeDto,
   RemoteDirEntryDto,
+  StatePushDto,
   SyncLogEntryDto,
   SyncTaskDto,
   SyncTriggerResultDto,
@@ -91,6 +93,7 @@ export interface SyncGateway {
   clearLogs(): Promise<GatewayResult<{ cleared: boolean }>>;
   exportLogs(): Promise<GatewayResult<{ path: string }>>;
   updateSettings(settings: AppSettingsDto): Promise<GatewayResult<AppSettingsDto>>;
+  subscribeState(listener: (snapshot: StatePushDto) => void): () => void;
   dispose?(): void;
 }
 
@@ -141,6 +144,27 @@ export function createNativeSyncGateway(): SyncGateway {
     exportLogs: () =>
       wrapNative(ctrl.exportLogs().then((path) => ({ path }))),
     updateSettings: (settings) => wrapNative(ctrl.updateSettings(settings)),
+    subscribeState: (listener) => {
+      let stopped = false;
+      let stopFn: (() => void) | null = null;
+      void ctrl
+        .onStateChange(listener)
+        .then((stop) => {
+          if (stopped) {
+            stop();
+          } else {
+            stopFn = stop;
+          }
+        })
+        .catch(() => {
+          // Ignore subscription errors if controller was disposed during startup.
+        });
+      return () => {
+        stopped = true;
+        stopFn?.();
+        stopFn = null;
+      };
+    },
     dispose: () => ctrl.dispose(),
   };
 }

@@ -1,6 +1,5 @@
 import {
   computed,
-  effect,
   Image,
   linkedSignal,
   Overlay,
@@ -14,7 +13,6 @@ import {
 import { Input, Switch } from "nsh/base";
 import { ASSETS } from "../assets";
 import {
-  applyLanguagePreference,
   normalizeLanguageSetting,
   t,
   type LanguageSetting,
@@ -182,10 +180,6 @@ export function SettingsPage(props: SettingsPageProps) {
   const languageSelectRef = signal<ViewRef | null>(null);
   const countSelectRef = signal<ViewRef | null>(null);
   const daySelectRef = signal<ViewRef | null>(null);
-
-  effect(() => {
-    applyLanguagePreference(store.settings().language);
-  });
 
   const saveAll = async () => {
     openDropdown.set(null);

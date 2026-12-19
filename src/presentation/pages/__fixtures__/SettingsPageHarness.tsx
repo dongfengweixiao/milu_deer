@@ -73,6 +73,7 @@ function createSettingsHarnessGateway(
       onSaved(settings);
       return { ok: true, data: { ...settings } };
     },
+    subscribeState: () => () => {},
   };
 }
 

@@ -10,7 +10,7 @@ import {
 import type { SyncGateway } from "../adapters/syncGateway";
 import { ASSETS } from "./assets";
 import { TrayPopupWindow } from "./components/TrayPopupWindow";
-import { applyLanguagePreference, t } from "./i18n";
+import { t } from "./i18n";
 import { HomePage } from "./pages/HomePage";
 import { createSyncStore } from "./state/createSyncStore";
 import { computeTrayPopupPosition } from "./state/trayPlacement";
@@ -33,10 +33,6 @@ export function MiluDeerApp(props: MiluDeerAppProps) {
   const trayPopupPosition = signal<Point | "center">("center");
   let mainWindowRef: WindowRef | null = null;
   let lastPopupBlurAt = 0;
-
-  effect(() => {
-    applyLanguagePreference(store.settings().language);
-  });
 
   const openMainWindow = () => {
     trayPopupOpen.set(false);

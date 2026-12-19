@@ -6,6 +6,7 @@ import {
   type BootstrapDto,
   type DashboardSummaryDto,
   type NasAccountDto,
+  type StatePushDto,
   type SyncGateway,
   type SyncTaskDto,
 } from "../../../adapters/syncGateway";
@@ -88,6 +89,7 @@ function computeSummary(accounts: NasAccountDto[], tasks: SyncTaskDto[]): Dashbo
 
 function createHarnessGateway(): {
   gateway: SyncGateway;
+  pushNoop: () => void;
   setTaskStatus: (taskId: number, status: number) => void;
   addTask: (id: number, nasAccId: number, name: string) => void;
   removeTask: (taskId: number) => void;
@@ -120,7 +122,26 @@ function createHarnessGateway(): {
     globalDownloadSpeedLimit: -1,
   };
 
-  // Clone via JSON round-trip on every call to faithfully mirror native JSON bridge behavior.
+  let revision = 0;
+  const listeners = new Set<(push: StatePushDto) => void>();
+
+  const emitPush = (logsChanged = false) => {
+    revision += 1;
+    const payload = JSON.parse(
+      JSON.stringify({
+        revision,
+        accounts,
+        tasks,
+        summary: computeSummary(accounts, tasks),
+        logsChanged,
+      }),
+    ) as StatePushDto;
+    for (const listener of listeners) {
+      listener(payload);
+    }
+  };
+
+  // Clone via JSON round-trip on every call to faithfully mirror native bridge objects.
   const snapshot = (): BootstrapDto =>
     JSON.parse(
       JSON.stringify({
@@ -131,6 +152,7 @@ function createHarnessGateway(): {
         summary: computeSummary(accounts, tasks),
         envPrefill: null,
         appVersion: "0.1.0",
+        updateCheckEnabled: true,
       }),
     ) as BootstrapDto;
 
@@ -203,22 +225,34 @@ function createHarnessGateway(): {
       settings = { ...next };
       return { ok: true, data: { ...settings } };
     },
+    subscribeState: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
   };
 
   return {
     gateway,
+    pushNoop: () => {
+      emitPush(false);
+    },
     setTaskStatus: (taskId, status) => {
       const target = tasks.find((t) => t.id === taskId);
       if (target) {
         target.status = status;
         target.updatedAt += 1000;
       }
+      emitPush(false);
     },
     addTask: (id, nasAccId, name) => {
       tasks = [...tasks, makeTask(id, nasAccId, name)];
+      emitPush(false);
     },
     removeTask: (taskId) => {
       tasks = tasks.filter((t) => t.id !== taskId);
+      emitPush(false);
     },
     renameAccount: (accountId, nasName) => {
       const target = accounts.find((a) => a.id === accountId);
@@ -226,6 +260,7 @@ function createHarnessGateway(): {
         target.nasName = nasName;
         target.updatedAt += 1000;
       }
+      emitPush(false);
     },
   };
 }
@@ -234,6 +269,10 @@ function TasksPageHarnessApp() {
   const harness = createHarnessGateway();
   const store = createSyncStore(harness.gateway);
   cleanup(() => store.dispose());
+
+  host.on("pushNoop", () => {
+    harness.pushNoop();
+  });
 
   host.on<{ taskId: number; status: number }>("setTaskStatus", (data) => {
     harness.setTaskStatus(data.taskId, data.status);

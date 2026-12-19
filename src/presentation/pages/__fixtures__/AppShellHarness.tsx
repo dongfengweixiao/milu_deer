@@ -154,6 +154,7 @@ function createAppShellHarnessGateway(mode: AppHarnessMode): SyncGateway {
       settings = { ...next };
       return { ok: true, data: { ...settings } };
     },
+    subscribeState: () => () => {},
   };
 }
 
