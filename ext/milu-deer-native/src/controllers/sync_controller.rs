@@ -21,8 +21,11 @@ use milu_deer_infrastructure::fs::{AppPaths, StdLocalFileSystem, load_env_prefil
 use milu_deer_infrastructure::logging::init_logging_in_dir;
 use milu_deer_infrastructure::network::FnosNasGateway;
 use milu_deer_infrastructure::repositories::SqliteSyncRepository;
-use milu_deer_infrastructure::shell::DolphinStatusServer;
-use milu_deer_infrastructure::vfs::{CloudHydrator, LinuxFuseVfsManager};
+use milu_deer_infrastructure::shell::{
+    PlatformFileStatusServer, SparsePackageOutcome, detect_package_identity,
+    ensure_sparse_package_registered,
+};
+use milu_deer_infrastructure::vfs::{CloudHydrator, PlatformCloudVfsManager};
 use nsh_core::file_dialog::OpenDialog;
 use nsh_core::prelude::*;
 use std::path::Path;
@@ -76,8 +79,8 @@ pub(crate) struct SyncRuntime {
     pub gateway: Arc<FnosNasGateway>,
     pub repo: Arc<SqliteSyncRepository>,
     pub fs: Arc<StdLocalFileSystem>,
-    pub status_server: Arc<DolphinStatusServer>,
-    pub vfs_manager: Arc<LinuxFuseVfsManager>,
+    pub status_server: Arc<PlatformFileStatusServer>,
+    pub vfs_manager: Arc<PlatformCloudVfsManager>,
     pub worker: Arc<SyncWorkerHandle>,
 }
 
@@ -147,9 +150,42 @@ impl SyncRuntime {
         let worker = Arc::new(SyncWorkerHandle::new());
 
         let status_server = Arc::new(if options.disable_status_server {
-            DolphinStatusServer::disabled()
+            PlatformFileStatusServer::disabled()
         } else {
-            DolphinStatusServer::start_default()
+            if cfg!(windows) {
+                let identity = detect_package_identity();
+                tracing::info!(?identity, "Detected Windows package identity status");
+                if let Ok(exe) = std::env::current_exe() {
+                    if let Some(exe_dir) = exe.parent() {
+                        let sparse_msix = exe_dir.join("milu_deer_sparse.msix");
+                        match ensure_sparse_package_registered(&sparse_msix, exe_dir) {
+                            Ok(SparsePackageOutcome::Registered) => {
+                                tracing::info!(
+                                    msix = %sparse_msix.display(),
+                                    "Registered Windows Sparse Package for Explorer extensions"
+                                );
+                            }
+                            Ok(SparsePackageOutcome::AlreadyPackaged { full_name }) => {
+                                tracing::debug!(
+                                    package = %full_name,
+                                    "Running with Windows Package Identity"
+                                );
+                            }
+                            Ok(
+                                SparsePackageOutcome::PackageFileMissing
+                                | SparsePackageOutcome::Unsupported,
+                            ) => {}
+                            Err(err) => {
+                                tracing::warn!(
+                                    error = %err,
+                                    "Sparse Package registration failed; continuing in Tier 1 unpackaged CfApi mode"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            PlatformFileStatusServer::start_default()
         });
 
         let cloud_bridge = Arc::new(SyncControllerCloudBridge {
@@ -161,11 +197,11 @@ impl SyncRuntime {
             worker: Arc::clone(&worker),
             vfs_manager: Mutex::new(Weak::new()),
         });
-        let enable_kernel_fuse = cfg!(target_os = "linux") && !options.disable_fuse;
-        let vfs_manager = Arc::new(LinuxFuseVfsManager::new(
+        let enable_os_vfs = (cfg!(target_os = "linux") || cfg!(windows)) && !options.disable_fuse;
+        let vfs_manager = Arc::new(PlatformCloudVfsManager::new(
             paths.cloud_cache_dir.clone(),
             Arc::clone(&cloud_bridge) as Arc<dyn CloudHydrator>,
-            enable_kernel_fuse,
+            enable_os_vfs,
         ));
         cloud_bridge.set_vfs_manager(&vfs_manager);
         status_server.set_cloud_action_handler(cloud_bridge);

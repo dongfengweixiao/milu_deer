@@ -6,6 +6,22 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// Windows NTFS file attribute flags indicating a dehydrated Cloud Files API (`CfApi`) placeholder.
+/// Reading such a file from user space would implicitly trigger on-demand hydration, so sync tree
+/// scans must skip them to keep `CloudOnly` reconciliation consistent with `RunSyncCycleUseCase`.
+pub const WIN_FILE_ATTRIBUTE_OFFLINE: u32 = 0x0000_1000;
+pub const WIN_FILE_ATTRIBUTE_RECALL_ON_OPEN: u32 = 0x0004_0000;
+pub const WIN_FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
+
+/// Returns `true` when Windows NTFS attributes indicate a dehydrated CfApi cloud placeholder file.
+pub const fn is_dehydrated_cloud_placeholder_attrs(file_attributes: u32) -> bool {
+    (file_attributes
+        & (WIN_FILE_ATTRIBUTE_OFFLINE
+            | WIN_FILE_ATTRIBUTE_RECALL_ON_OPEN
+            | WIN_FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS))
+        != 0
+}
+
 /// Production local filesystem adapter using BLAKE3 hashing matching `fn-sync-client.exe`.
 #[derive(Debug, Default, Clone)]
 pub struct StdLocalFileSystem;
@@ -69,6 +85,15 @@ impl StdLocalFileSystem {
                 Err(_) => continue,
             };
             let is_dir = meta.is_dir();
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if !is_dir && is_dehydrated_cloud_placeholder_attrs(meta.file_attributes()) {
+                    // Never open/hash dehydrated Windows CfApi placeholders; they belong to the
+                    // `CloudOnly` set in `task.sync_snapshot` and must remain dehydrated during scan.
+                    continue;
+                }
+            }
             let size = if is_dir { 0 } else { meta.len() };
             let rel = path
                 .strip_prefix(root)
@@ -490,5 +515,34 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn classifies_windows_dehydrated_cloud_placeholder_attributes() {
+        use super::{
+            WIN_FILE_ATTRIBUTE_OFFLINE, WIN_FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
+            WIN_FILE_ATTRIBUTE_RECALL_ON_OPEN, is_dehydrated_cloud_placeholder_attrs,
+        };
+
+        const FILE_ATTRIBUTE_ARCHIVE: u32 = 0x20;
+        const FILE_ATTRIBUTE_PINNED: u32 = 0x0008_0000;
+        const FILE_ATTRIBUTE_UNPINNED: u32 = 0x0010_0000;
+
+        assert!(!is_dehydrated_cloud_placeholder_attrs(FILE_ATTRIBUTE_ARCHIVE));
+        assert!(!is_dehydrated_cloud_placeholder_attrs(
+            FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_PINNED
+        ));
+        assert!(!is_dehydrated_cloud_placeholder_attrs(
+            FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_UNPINNED
+        ));
+        assert!(is_dehydrated_cloud_placeholder_attrs(
+            FILE_ATTRIBUTE_ARCHIVE | WIN_FILE_ATTRIBUTE_OFFLINE
+        ));
+        assert!(is_dehydrated_cloud_placeholder_attrs(
+            FILE_ATTRIBUTE_ARCHIVE | WIN_FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
+        ));
+        assert!(is_dehydrated_cloud_placeholder_attrs(
+            FILE_ATTRIBUTE_ARCHIVE | WIN_FILE_ATTRIBUTE_RECALL_ON_OPEN
+        ));
     }
 }

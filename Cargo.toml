@@ -6,6 +6,7 @@ members = [
     "crates/infrastructure",
     "crates/launcher",
     "ext/milu-deer-native",
+    "integrations/windows/shell_ext",
 ]
 
 [workspace.package]

@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Milu Deer Windows 10 (2004+) / Windows 11 Sparse Package Manifest
+  =================================================================
+  Provides Package Identity for the unpackaged desktop app (milu-deer.exe) so Windows
+  File Explorer activates:
+    1. Cloud Files API custom status column provider (IStorageProviderItemPropertySource)
+       CLSID: {B4E1C2A0-7F3D-4B58-9A12-1D6EF5000001}
+    2. Windows 11 top-level "麋鹿同步 (Milu Deer)" cascading context menu (IExplorerCommand)
+       CLSID: {B4E1C2A0-7F3D-4B58-9A12-1D6EF5000002}
+
+  NOTE:
+  - Replace the `Publisher` attribute in `<Identity>` to match your code-signing certificate
+    Subject DN before building `milu_deer_sparse.msix` (e.g., your SignPath Foundation
+    certificate DN, Microsoft Store Partner Center CN, or local self-signed dev certificate).
+  - Do NOT change `Name` or `CLSID` values unless you also update `integrations/windows/shell_ext`.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:desktop3="http://schemas.microsoft.com/appx/manifest/desktop/windows10/3"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap10 desktop3 desktop4 desktop5 com rescap">
+
+  <Identity
+    Name="io.github.dongfengweixiao.MiluDeer"
+    Publisher="CN=MiluDeerDev"
+    Version="0.1.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Milu Deer</DisplayName>
+    <PublisherDisplayName>Milu Deer Open Source</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily
+      Name="Windows.Desktop"
+      MinVersion="10.0.19041.0"
+      MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="zh-CN" />
+    <Resource Language="en-US" />
+  </Resources>
+
+  <Applications>
+    <Application
+      Id="MiluDeerApp"
+      Executable="milu-deer.exe"
+      uap10:TrustLevel="mediumIL"
+      uap10:RuntimeBehavior="win32App">
+
+      <uap:VisualElements
+        DisplayName="Milu Deer"
+        Description="Milu Deer — 飞牛 NAS 跨平台文件同步客户端"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png"
+        AppListEntry="none" />
+
+      <Extensions>
+        <!-- 1. Cloud Files API custom state provider (Explorer "状态" column) -->
+        <desktop3:Extension Category="windows.cloudFiles">
+          <desktop3:CloudFiles IconResource="icons\milu-deer-app.ico,0">
+            <desktop3:CustomStateHandler Clsid="B4E1C2A0-7F3D-4B58-9A12-1D6EF5000001" />
+          </desktop3:CloudFiles>
+        </desktop3:Extension>
+
+        <!-- 2. Windows 11 top-level cascading File Explorer context menu -->
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type="*">
+              <desktop5:Verb Id="MiluDeerRootMenu" Clsid="B4E1C2A0-7F3D-4B58-9A12-1D6EF5000002" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory">
+              <desktop5:Verb Id="MiluDeerRootMenuDir" Clsid="B4E1C2A0-7F3D-4B58-9A12-1D6EF5000002" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory\Background">
+              <desktop5:Verb Id="MiluDeerRootMenuBg" Clsid="B4E1C2A0-7F3D-4B58-9A12-1D6EF5000002" />
+            </desktop5:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+
+        <!-- 3. In-process COM server registration for milu_deer_shell_ext.dll -->
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="Milu Deer Shell Extension">
+              <com:Class
+                Id="B4E1C2A0-7F3D-4B58-9A12-1D6EF5000001"
+                Path="milu_deer_shell_ext.dll"
+                ThreadingModel="STA" />
+              <com:Class
+                Id="B4E1C2A0-7F3D-4B58-9A12-1D6EF5000002"
+                Path="milu_deer_shell_ext.dll"
+                ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+</Package>

@@ -367,6 +367,12 @@ impl FileStatusIndex {
             .is_some_and(|(task, _)| task.mode == SyncMode::TwoWay && task.open_cloud)
     }
 
+    /// Returns the owning sync task ID if `abs_path` equals or falls inside any tracked sync root.
+    pub fn find_task_id_for_path(&self, abs_path: &str) -> Option<u64> {
+        let norm_path = normalize_sync_path(abs_path);
+        self.find_matching_task(&norm_path).map(|(task, _)| task.task_id)
+    }
+
     /// Resolves the ordered list of overlay indicators for `abs_path`.
     ///
     /// - For a **sync root directory** (`pc_path`), always returns its distinct mode badge
@@ -437,7 +443,7 @@ impl FileStatusIndex {
 
         let is_dir = probe
             .map(|p| p.is_dir)
-            .or_else(|| task.synced_entries.get(rel_path).map(|e| e.is_dir))
+            .or_else(|| lookup_synced_entry(task, rel_path).map(|e| e.is_dir))
             .unwrap_or(false);
         let file_size = probe.map(|p| p.size).unwrap_or(0);
 
@@ -461,7 +467,7 @@ impl FileStatusIndex {
     fn find_matching_task<'a>(&'a self, norm_path: &str) -> Option<(&'a TaskOverlayState, String)> {
         let mut best: Option<(&'a TaskOverlayState, String)> = None;
         for task in self.tasks.values() {
-            if norm_path == task.pc_path {
+            if paths_equal(norm_path, &task.pc_path) {
                 return Some((task, String::new()));
             }
             if let Some(rest) = strip_path_prefix(norm_path, &task.pc_path) {
@@ -499,16 +505,17 @@ fn resolve_root_status(task: &TaskOverlayState) -> FileSyncIndicator {
 }
 
 fn resolve_dir_status(task: &TaskOverlayState, rel: &str) -> FileSyncIndicator {
-    if has_self_or_descendant(&task.syncing_paths, rel) {
+    let ci = is_windows_style_path(&task.pc_path);
+    if has_self_or_descendant(&task.syncing_paths, rel, ci) {
         return FileSyncIndicator::Syncing;
     }
-    if has_self_or_descendant(&task.error_paths, rel) {
+    if has_self_or_descendant(&task.error_paths, rel, ci) {
         return FileSyncIndicator::Error;
     }
-    if has_self_or_descendant(&task.conflict_paths, rel) {
+    if has_self_or_descendant(&task.conflict_paths, rel, ci) {
         return FileSyncIndicator::Conflict;
     }
-    if task.synced_entries.contains_key(rel) {
+    if lookup_synced_entry(task, rel).is_some() {
         if is_task_error_status(task.status) && task.status != TaskStatus::SegmentCompleted {
             return FileSyncIndicator::Error;
         }
@@ -517,9 +524,16 @@ fn resolve_dir_status(task: &TaskOverlayState, rel: &str) -> FileSyncIndicator {
             let mut total_files = 0usize;
             let mut cloud_only_files = 0usize;
             let mut pinned_files = 0usize;
-            for (k, entry) in task.synced_entries.range(prefix.clone()..) {
-                if !k.starts_with(&prefix) {
-                    break;
+            for (k, entry) in &task.synced_entries {
+                let matches_prefix = if ci {
+                    k.len() > prefix.len()
+                        && k.is_char_boundary(prefix.len())
+                        && k[..prefix.len()].eq_ignore_ascii_case(&prefix)
+                } else {
+                    k.starts_with(&prefix)
+                };
+                if !matches_prefix {
+                    continue;
                 }
                 if !entry.is_dir {
                     total_files += 1;
@@ -559,16 +573,17 @@ fn resolve_file_status(
     rel: &str,
     probe: Option<LocalPathProbe>,
 ) -> FileSyncIndicator {
-    if task.syncing_paths.contains(rel) {
+    let ci = is_windows_style_path(&task.pc_path);
+    if set_contains_path(&task.syncing_paths, rel, ci) {
         return FileSyncIndicator::Syncing;
     }
-    if task.error_paths.contains(rel) {
+    if set_contains_path(&task.error_paths, rel, ci) {
         return FileSyncIndicator::Error;
     }
-    if task.conflict_paths.contains(rel) || is_conflict_copy_path(rel) {
+    if set_contains_path(&task.conflict_paths, rel, ci) || is_conflict_copy_path(rel) {
         return FileSyncIndicator::Conflict;
     }
-    if let Some(snap) = task.synced_entries.get(rel) {
+    if let Some(snap) = lookup_synced_entry(task, rel) {
         if task.mode == SyncMode::TwoWay
             && task.open_cloud
             && snap.cloud_state == CloudState::CloudOnly
@@ -631,11 +646,56 @@ fn is_task_error_status(status: TaskStatus) -> bool {
     )
 }
 
-fn has_self_or_descendant(set: &BTreeSet<String>, rel: &str) -> bool {
+fn is_windows_style_path(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    (bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
+        || path.starts_with("//")
+}
+
+fn paths_equal(a: &str, b: &str) -> bool {
+    if is_windows_style_path(a) || is_windows_style_path(b) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
+    }
+}
+
+fn lookup_synced_entry<'a>(task: &'a TaskOverlayState, rel: &str) -> Option<&'a SyncedEntryState> {
+    if let Some(exact) = task.synced_entries.get(rel) {
+        return Some(exact);
+    }
+    if is_windows_style_path(&task.pc_path) {
+        return task
+            .synced_entries
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(rel))
+            .map(|(_, v)| v);
+    }
+    None
+}
+
+fn set_contains_path(set: &BTreeSet<String>, rel: &str, case_insensitive: bool) -> bool {
     if set.contains(rel) {
         return true;
     }
+    if case_insensitive {
+        return set.iter().any(|item| item.eq_ignore_ascii_case(rel));
+    }
+    false
+}
+
+fn has_self_or_descendant(set: &BTreeSet<String>, rel: &str, case_insensitive: bool) -> bool {
+    if set_contains_path(set, rel, case_insensitive) {
+        return true;
+    }
     let prefix = format!("{rel}/");
+    if case_insensitive {
+        return set.iter().any(|candidate| {
+            candidate.len() > prefix.len()
+                && candidate.is_char_boundary(prefix.len())
+                && candidate[..prefix.len()].eq_ignore_ascii_case(&prefix)
+        });
+    }
     set.range(prefix.clone()..)
         .next()
         .is_some_and(|candidate| candidate.starts_with(&prefix))
@@ -674,6 +734,17 @@ fn normalize_rel_path(rel: &str) -> String {
 fn strip_path_prefix<'a>(path: &'a str, root: &str) -> Option<&'a str> {
     if root == "/" {
         return path.strip_prefix('/').filter(|s| !s.is_empty());
+    }
+    if is_windows_style_path(path) || is_windows_style_path(root) {
+        if path.len() <= root.len() || !path.is_char_boundary(root.len()) {
+            return None;
+        }
+        if !path[..root.len()].eq_ignore_ascii_case(root) {
+            return None;
+        }
+        return path[root.len()..]
+            .strip_prefix('/')
+            .filter(|s| !s.is_empty());
     }
     path.strip_prefix(root)
         .and_then(|rest| rest.strip_prefix('/'))
@@ -1286,6 +1357,45 @@ mod tests {
                 })
             ),
             FileSyncIndicator::Pinned
+        );
+    }
+
+    #[test]
+    fn resolves_windows_paths_case_insensitively_and_finds_task_id() {
+        let mut index = FileStatusIndex::new();
+        let mut task = sample_two_way_task(7, r"C:\Users\Alice\MiluSync", TaskStatus::Completed);
+        task.open_cloud = true;
+        index.upsert_task(&task);
+
+        assert_eq!(
+            index.find_task_id_for_path(r"c:\users\alice\milusync\DOCS\Report.TXT"),
+            Some(7)
+        );
+        assert_eq!(
+            index.find_task_id_for_path(r"C:/Users/Alice/MiluSync"),
+            Some(7)
+        );
+        assert_eq!(
+            index.find_task_id_for_path(r"D:\Other\Folder"),
+            None
+        );
+        assert!(index.is_on_demand_path(r"c:\USERS\alice\MiluSync\docs\report.txt"));
+
+        assert_eq!(
+            index.resolve_path_overlays(r"c:\users\alice\milusync", None),
+            vec![FileSyncIndicator::RootTwoWayCloud]
+        );
+        assert_eq!(
+            index.resolve_path(
+                r"c:\users\alice\milusync\DOCS\REPORT.TXT",
+                Some(LocalPathProbe {
+                    exists: true,
+                    is_dir: false,
+                    size: 42,
+                    mtime: 1_700_000_000,
+                })
+            ),
+            FileSyncIndicator::Synced
         );
     }
 }

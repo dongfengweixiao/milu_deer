@@ -269,6 +269,14 @@ impl DolphinStatusServer {
             .unwrap_or_default()
     }
 
+    /// Returns the owning sync task ID if `abs_path` equals or falls inside any tracked sync root.
+    pub fn find_task_id_for_path(&self, abs_path: &str) -> Option<u64> {
+        self.index
+            .lock()
+            .ok()
+            .and_then(|idx| idx.find_task_id_for_path(abs_path))
+    }
+
     fn broadcast_lines(&self, lines: &[String]) {
         #[cfg(unix)]
         {
@@ -545,6 +553,22 @@ fn process_client_command(
             "CLOUD_PATH:{}:{raw_path}\n",
             if is_cloud { 1 } else { 0 }
         )];
+    }
+    if let Some(raw_path) = cmd_line.strip_prefix("ACTION_SYNC_NOW:") {
+        let handler = action_handler.lock().ok().and_then(|g| g.clone());
+        let Some(handler) = handler else {
+            return vec!["ACTION_ERR:SYNC_NOW:同步服务未就绪\n".to_owned()];
+        };
+        return match handler.handle_sync_now(raw_path) {
+            Ok(summary) => {
+                let clean = summary.replace(['\r', '\n'], " ");
+                vec![format!("ACTION_OK:SYNC_NOW:{clean}\n")]
+            }
+            Err(err) => {
+                let clean = err.to_string().replace(['\r', '\n'], " ");
+                vec![format!("ACTION_ERR:SYNC_NOW:{clean}\n")]
+            }
+        };
     }
     if let Some(rest) = cmd_line.strip_prefix("ACTION_") {
         if let Some((action_name, raw_path)) = rest.split_once(':') {

@@ -2,13 +2,20 @@ use crate::entities::{CloudVfsAction, SyncTask, SyncedEntryState};
 use crate::errors::DomainError;
 
 /// Port for handling user-triggered on-demand cloud actions from file manager context menus
-/// (e.g. KDE Dolphin / GNOME Nautilus "下载文件 / 释放空间 / 始终存储本地").
+/// (e.g. KDE Dolphin / GNOME Nautilus / Windows Explorer "下载文件 / 释放空间 / 始终存储本地 / 立即同步").
 pub trait CloudActionHandler: Send + Sync {
     fn handle_cloud_action(
         &self,
         abs_path: &str,
         action: CloudVfsAction,
     ) -> Result<String, DomainError>;
+
+    /// Triggers an immediate synchronization cycle for the task owning `abs_path`.
+    fn handle_sync_now(&self, _abs_path: &str) -> Result<String, DomainError> {
+        Err(DomainError::Validation(
+            "当前环境暂不支持快捷立即同步".into(),
+        ))
+    }
 }
 
 /// Port for publishing live two-way synchronization states to external file

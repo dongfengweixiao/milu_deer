@@ -1,0 +1,4 @@
+LIBRARY milu_deer_shell_ext
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

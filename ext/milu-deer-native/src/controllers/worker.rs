@@ -6,8 +6,8 @@ use milu_deer_domain::ports::SyncRepository;
 use milu_deer_infrastructure::fs::StdLocalFileSystem;
 use milu_deer_infrastructure::network::FnosNasGateway;
 use milu_deer_infrastructure::repositories::SqliteSyncRepository;
-use milu_deer_infrastructure::shell::DolphinStatusServer;
-use milu_deer_infrastructure::vfs::LinuxFuseVfsManager;
+use milu_deer_infrastructure::shell::PlatformFileStatusServer;
+use milu_deer_infrastructure::vfs::PlatformCloudVfsManager;
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -69,8 +69,8 @@ impl SyncWorkerHandle {
         gateway: Arc<FnosNasGateway>,
         repo: Arc<SqliteSyncRepository>,
         fs: Arc<StdLocalFileSystem>,
-        status_server: Arc<DolphinStatusServer>,
-        vfs_manager: Arc<LinuxFuseVfsManager>,
+        status_server: Arc<PlatformFileStatusServer>,
+        vfs_manager: Arc<PlatformCloudVfsManager>,
         sync_lock: Arc<Mutex<()>>,
         on_cycle_changed: Arc<dyn Fn(bool) + Send + Sync>,
     ) {
@@ -184,8 +184,8 @@ fn run_single_task(
     gateway: &Arc<FnosNasGateway>,
     repo: &Arc<SqliteSyncRepository>,
     fs: &Arc<StdLocalFileSystem>,
-    status_server: &Arc<DolphinStatusServer>,
-    vfs_manager: &Arc<LinuxFuseVfsManager>,
+    status_server: &Arc<PlatformFileStatusServer>,
+    vfs_manager: &Arc<PlatformCloudVfsManager>,
     sync_lock: &Arc<Mutex<()>>,
     error_backoff: &mut HashMap<u64, Instant>,
     on_cycle_changed: &Arc<dyn Fn(bool) + Send + Sync>,
@@ -221,7 +221,7 @@ fn run_single_task(
     match use_case.execute(current_task.id) {
         Ok(report) if report.error_count == 0 => {
             error_backoff.remove(&task_id);
-            if is_cloud {
+            if is_cloud || cfg!(windows) {
                 if let Ok(Some(refreshed)) = repo.get_task(task_id) {
                     vfs_manager.sync_task(&refreshed);
                 }
@@ -243,7 +243,7 @@ fn run_single_task(
             on_cycle_changed(had_file_changes);
         }
         Ok(report) => {
-            if is_cloud {
+            if is_cloud || cfg!(windows) {
                 if let Ok(Some(refreshed)) = repo.get_task(task_id) {
                     vfs_manager.sync_task(&refreshed);
                 }

@@ -13,14 +13,15 @@ crates/application   RunSyncCycleUseCase / CreateTaskUseCase / UpdateTaskUseCase
        ▲
 crates/infrastructure/src/shell/
   ├─ Linux:   Unix Domain Socket ($XDG_RUNTIME_DIR/milu-deer/file-status.sock)
-  ├─ Windows: Named Pipe / Cloud Files API (待实现，见设计文档)
+  ├─ Windows: Named Pipe (\\.\pipe\milu-deer-file-status-<user>) + CfApi Sync Root + Sparse Package
   └─ macOS:   App Group Unix Socket / XPC (待实现，见设计文档)
        ▲
 integrations/
-  ├─ icons/          7 套共用 Freedesktop SVG 状态角标
+  ├─ icons/          共用 Freedesktop SVG 状态角标
   ├─ dolphin/        KDE Dolphin (KF6 KOverlayIconPlugin) —— 已实现
   ├─ nautilus/       GNOME Nautilus (libnautilus-extension-4) —— 已实现
-  ├─ WINDOWS_EXPLORER_INTEGRATION.md —— Windows 方案设计文档
+  ├─ windows/        Windows Explorer (CfApi + COM Shell Extension DLL + Sparse Package) —— 已实现
+  ├─ WINDOWS_EXPLORER_INTEGRATION.md —— Windows 集成文档
   └─ MACOS_FINDER_INTEGRATION.md     —— macOS 方案设计文档
 ```
 
@@ -30,7 +31,7 @@ integrations/
 | :--- | :--- | :--- | :--- | :--- |
 | Linux (KDE) | Dolphin 24+/26+ | KF6 `KOverlayIconPlugin` (C++/Qt6) | ✅ 已实现 | [dolphin/](dolphin/) |
 | Linux (GNOME) | Nautilus 43+ | `libnautilus-extension-4` `NautilusInfoProvider` (C/GLib) | ✅ 已实现 | [nautilus/](nautilus/) |
-| Windows | File Explorer | COM Overlay / Cloud Files API (`CfApi`) | 📋 设计完成 | [WINDOWS_EXPLORER_INTEGRATION.md](WINDOWS_EXPLORER_INTEGRATION.md) |
+| Windows | File Explorer | Cloud Files API (`CfApi`) + Sparse Package COM DLL | ✅ 已实现 | [windows/](windows/) / [WINDOWS_EXPLORER_INTEGRATION.md](WINDOWS_EXPLORER_INTEGRATION.md) |
 | macOS | Finder | Finder Sync Extension (`FIFinderSync`) | 📋 设计完成 | [MACOS_FINDER_INTEGRATION.md](MACOS_FINDER_INTEGRATION.md) |
 
 ## 统一状态协议码

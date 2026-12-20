@@ -1,5 +1,6 @@
-//! Bridges FUSE3 on-demand hydration callbacks and file manager context-menu actions
-//! (`Hydrate` / `Dehydrate` / `Pin` / `Unpin`) to [`ManageCloudFileUseCase`].
+//! Bridges Linux FUSE3 / Windows CfApi on-demand hydration callbacks and file manager
+//! context-menu actions (`Hydrate` / `Dehydrate` / `Pin` / `Unpin` / `SyncNow`) to
+//! [`ManageCloudFileUseCase`] and [`SyncWorkerHandle`].
 
 use milu_deer_application::use_cases::ManageCloudFileUseCase;
 use milu_deer_domain::entities::{CloudVfsAction, SyncedEntryState};
@@ -8,8 +9,8 @@ use milu_deer_domain::ports::{CloudActionHandler, SyncRepository};
 use milu_deer_infrastructure::fs::StdLocalFileSystem;
 use milu_deer_infrastructure::network::FnosNasGateway;
 use milu_deer_infrastructure::repositories::SqliteSyncRepository;
-use milu_deer_infrastructure::shell::DolphinStatusServer;
-use milu_deer_infrastructure::vfs::{CloudHydrator, LinuxFuseVfsManager};
+use milu_deer_infrastructure::shell::PlatformFileStatusServer;
+use milu_deer_infrastructure::vfs::{CloudHydrator, PlatformCloudVfsManager};
 use std::path::Path;
 use std::sync::{Arc, Mutex, Weak};
 
@@ -19,14 +20,14 @@ pub(crate) struct SyncControllerCloudBridge {
     pub gateway: Arc<FnosNasGateway>,
     pub repo: Arc<SqliteSyncRepository>,
     pub fs: Arc<StdLocalFileSystem>,
-    pub status_server: Arc<DolphinStatusServer>,
+    pub status_server: Arc<PlatformFileStatusServer>,
     pub sync_lock: Arc<Mutex<()>>,
     pub worker: Arc<SyncWorkerHandle>,
-    pub vfs_manager: Mutex<Weak<LinuxFuseVfsManager>>,
+    pub vfs_manager: Mutex<Weak<PlatformCloudVfsManager>>,
 }
 
 impl SyncControllerCloudBridge {
-    pub(crate) fn set_vfs_manager(&self, manager: &Arc<LinuxFuseVfsManager>) {
+    pub(crate) fn set_vfs_manager(&self, manager: &Arc<PlatformCloudVfsManager>) {
         if let Ok(mut guard) = self.vfs_manager.lock() {
             *guard = Arc::downgrade(manager);
         }
@@ -88,5 +89,14 @@ impl CloudActionHandler for SyncControllerCloudBridge {
             vfs.sync_task(&updated_task);
         }
         Ok(result.summary)
+    }
+
+    fn handle_sync_now(&self, abs_path: &str) -> Result<String, DomainError> {
+        let task_id = self
+            .status_server
+            .find_task_id_for_path(abs_path)
+            .ok_or_else(|| DomainError::NotFound(format!("路径不属于任何同步任务：{abs_path}")))?;
+        self.worker.trigger_task_now(task_id);
+        Ok(format!("已触发任务 #{task_id} 立即同步"))
     }
 }
